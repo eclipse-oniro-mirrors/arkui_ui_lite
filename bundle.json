@@ -45,7 +45,8 @@
         "freetype",
         "bounds_checking_function",
         "libpng",
-        "harfbuzz"
+        "harfbuzz",
+        "qrcode_generator"
       ]
     },
     "build": {

@@ -36,8 +36,9 @@
 #define GRAPHIC_LITE_UI_QRCODE_H
 
 #include "components/ui_image_view.h"
-#include "common/qrcodegen/qrcode_generator.h"
 
+struct QrcodeImage;
+struct BarcodeImage;
 namespace OHOS {
 /**
  * @brief Provides functions related to quick response (QR) codes.
@@ -45,6 +46,10 @@ namespace OHOS {
  * @since 3.0
  * @version 5.0
  */
+enum QrcodeType : uint8_t {
+    QRCODE_TYPE_QRCODE = 0,
+    QRCODE_TYPE_BARCODE,
+};
 class UIQrcode : public UIImageView {
 public:
     /**
@@ -73,6 +78,13 @@ public:
      * @version 5.0
      */
     void SetQrcodeInfo(const char* val, ColorType backgroundColor = Color::White(), ColorType qrColor = Color::Black());
+
+    void SetQrcodeType(QrcodeType type);
+
+    QrcodeType GetQrcodeType() const
+    {
+        return qrcodeType_;
+    }
 
     /**
      * @brief Obtains the view type.
@@ -114,6 +126,14 @@ private:
     void SetQrcodeVal(const char* val, uint32_t length);
     void GetDestData(uint8_t* destData, int32_t outFilePixelPrescaler);
 
+    bool EncodeImage();
+    void ReleaseEncodedImage();
+    void SetQrcodeImageInfo();
+    void SetBarcodeImageInfo();
+    void GenerateBarcode();
+    void FillBarcodeColor();
+    void GetBarcodeDestData(uint8_t* destData, int32_t outFilePixelPrescaler, int32_t height);
+
     static constexpr uint8_t QRCODE_FACTOR_NUM = 4;
     ImageInfo imageInfo_;
     int16_t width_;
@@ -121,7 +141,9 @@ private:
     ColorType backgroundColor_;
     ColorType qrColor_;
     char* qrcodeVal_;
-    QrcodeImage* qrImage_ = nullptr;
+    QrcodeType qrcodeType_ = QRCODE_TYPE_QRCODE;
+    struct QrcodeImage* qrImage_ = nullptr;
+    struct BarcodeImage* barImage_ = nullptr;
 };
 } // namespace OHOS
 #endif // GRAPHIC_LITE_UI_QRCODE_H

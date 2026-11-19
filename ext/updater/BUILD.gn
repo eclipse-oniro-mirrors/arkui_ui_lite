@@ -99,6 +99,7 @@ if (os_level == "standard") {
       "libjpeg-turbo:turbojpeg_static",
       "libpng:libpng",
       "graphic_utils_lite:utils_lite",
+      "qrcode_generator:qrcodegen",
     ]
 
     install_images = [
