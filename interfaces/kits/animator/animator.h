@@ -319,6 +319,11 @@ public:
         return repeat_;
     }
 
+    void SetRepeat(bool repeat)
+    {
+        repeat_ = repeat;
+    }
+
     void Run();
 
 protected:

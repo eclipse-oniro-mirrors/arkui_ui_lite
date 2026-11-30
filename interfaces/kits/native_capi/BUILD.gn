@@ -1,0 +1,63 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import("//build/lite/config/component/lite_component.gni")
+import("//build/lite/config/subsystem/graphic/config.gni")
+
+import("capi_features.gni")
+
+config("ohui_capi_config") {
+  include_dirs = [
+    "//interface/sdk_c/arkui/ui_lite",
+    "//interface/sdk_c/Kernel/runtime_lite",
+    "//foundation/arkui/ui_lite/interfaces/kits",
+    "//foundation/arkui/ui_lite/interfaces/innerkits",
+    "//foundation/arkui/ui_lite/frameworks",
+    "//foundation/graphic/graphic_utils_lite/interfaces/kits",
+    "//foundation/graphic/graphic_utils_lite/interfaces/innerkits",
+    "//foundation/graphic/surface_lite/interfaces/kits",
+    "//foundation/graphic/surface_lite/interfaces/innerkits",
+  ]
+}
+
+lite_library("ohui_lite") {
+  target_type = "shared_library"
+  sources = [
+    "oh_ui_core_ext.cpp",
+    "oh_ui_list_capi.cpp",
+    "oh_ui_media_capi.cpp",
+    "oh_ui_view_capi.cpp",
+    "oh_ui_widgets_capi.cpp",
+  ]
+  public_configs = [ ":ohui_capi_config" ]
+
+  deps = [
+    "//foundation/arkui/ui_lite:ui",
+    "//foundation/graphic/surface_lite",
+  ]
+  defines = []
+  include_dirs = []
+  if (ui_lite_enable_point_injection_config) {
+    defines += [ "OH_UI_ENABLE_POINT_INJECTION" ]
+  }
+  if (ohos_kernel_type != "liteos_m") {
+    if (ui_lite_enable_video_component_config) {
+      defines += [ "ENABLE_VIDEO_COMPONENT=1" ]
+      include_dirs += [
+        "//foundation/multimedia/media_lite/interfaces/kits/player_lite",
+        "//foundation/multimedia/media_utils_lite/interfaces/kits",
+      ]
+    }
+  }
+  ldflags = [ "-lstdc++" ]
+}

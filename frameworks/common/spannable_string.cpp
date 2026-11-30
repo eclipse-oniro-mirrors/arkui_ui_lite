@@ -61,6 +61,9 @@ void SpannableString::Reset()
     }
     isSpannable_ = nullptr;
     isSpannableLen_ = 0;
+#if defined(CONFIG_SCALE_FONT_SIZE) && (CONFIG_SCALE_FONT_SIZE == 1)
+    scaleRatio_ = 1.0f;
+#endif
     if (styleList_.Size() > 0) {
         for (auto iter = styleList_.Begin(); iter != styleList_.End(); iter = iter->next_) {
             delete iter->data_;
@@ -91,6 +94,9 @@ void SpannableString::Reset()
 void SpannableString::SetSpannableString(const SpannableString* input)
 {
     Reset();
+#if defined(CONFIG_SCALE_FONT_SIZE) && (CONFIG_SCALE_FONT_SIZE == 1)
+    scaleRatio_ = input->scaleRatio_;
+#endif
     SetSpannable(true, 0, DEFAULT_IS_SPANNABLE_LEN);
 
     ListNode<FontSizeSpan>* node = input->sizeList_.Begin();
@@ -136,30 +142,30 @@ void SpannableString::SetSpannableString(const SpannableString* input)
 
 bool SpannableString::ExpandSpannableLen(uint16_t index)
 {
-    if (isSpannableLen_ < index) {
-        uint16_t preLens = isSpannableLen_;
-        while (isSpannableLen_ < index && isSpannableLen_ != 0 && isSpannableLen_ < DEFAULT_EXPAND_EDGE) {
-            isSpannableLen_ = isSpannableLen_ * DEFAULT_EXPAND_TIMES + DEFAULT_EXPAND_OFFSET;
-        }
-        bool* tempIsSpannable_ = static_cast<bool*>(UIMalloc(isSpannableLen_ * sizeof(bool)));
-        if (tempIsSpannable_ == nullptr) {
-            GRAPHIC_LOGE("SpannableString::InitSpannable() isSpannable_ == nullptr");
-            return false;
-        }
-        if (isSpannable_ != nullptr) {
-            if (memcpy_s(tempIsSpannable_, isSpannableLen_, isSpannable_, isSpannableLen_) != EOK) {
-                UIFree(tempIsSpannable_);
-                tempIsSpannable_ = nullptr;
-                return false;
-            }
-            UIFree(isSpannable_);
-            isSpannable_ = nullptr;
-        }
-        for (uint16_t i = preLens; i < isSpannableLen_; i++) {
-            tempIsSpannable_[i] = false;
-        }
-        isSpannable_ = tempIsSpannable_;
+    if (index <= isSpannableLen_) {
+        return true;
     }
+
+    uint16_t newLength = isSpannableLen_;
+    while (newLength < index && newLength < DEFAULT_EXPAND_EDGE) {
+        newLength = newLength * DEFAULT_EXPAND_TIMES + DEFAULT_EXPAND_OFFSET;
+    }
+    if (newLength < index) {
+        newLength = index;
+    }
+    auto *expanded = static_cast<bool*>(UIMalloc(newLength * sizeof(bool)));
+    if (expanded == nullptr) {
+        return false;
+    }
+    if (memset_s(expanded, newLength * sizeof(bool), 0, newLength * sizeof(bool)) != EOK ||
+        (isSpannable_ != nullptr &&
+         memcpy_s(expanded, newLength * sizeof(bool), isSpannable_, isSpannableLen_ * sizeof(bool)) != EOK)) {
+        UIFree(expanded);
+        return false;
+    }
+    UIFree(isSpannable_);
+    isSpannable_ = expanded;
+    isSpannableLen_ = newLength;
     return true;
 }
 

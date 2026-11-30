@@ -17,7 +17,10 @@ if (os_level != "standard") {
   import("//foundation/arkui/ui_lite/ui.gni")
 
   lite_component("ui_lite") {
-    features = [ ":ui" ]
+    features = [
+      ":ui",
+      "//foundation/arkui/ui_lite/interfaces/kits/native_capi:ohui_lite",
+    ]
     public_deps = features
   }
 
