@@ -111,7 +111,9 @@ public:
               width_(0),
               height_(0),
               opacity_(0),
-              drawtype_(DrawType::DRAW_IMAGE)
+              drawtype_(DrawType::DRAW_IMAGE),
+              imgTargetWidth_(0),
+              imgTargetHeight_(0)
         {
         }
 
@@ -188,6 +190,20 @@ public:
          * @brief Represents the drawing type of this clock hand.
          */
         DrawType drawtype_;
+
+        /**
+         * @brief Target display width for an image hand. 0 means use the
+         *        image's native pixel width (the original 1.0 behavior).
+         * @since 6.0
+         */
+        int16_t imgTargetWidth_;
+
+        /**
+         * @brief Target display height for an image hand. 0 means use the
+         *        image's native pixel height (the original 1.0 behavior).
+         * @since 6.0
+         */
+        int16_t imgTargetHeight_;
     };
 
     /**
@@ -205,6 +221,10 @@ public:
     /**
      * @brief Sets the image used to draw a clock hand.
      *
+     * The image is drawn at its native pixel size. The rotation center is
+     * interpreted in the clock coordinate space (it is NOT relative to
+     * @p position), matching the original 1.0 behavior.
+     *
      * @param type Indicates the clock hand type, as enumerated in {@link HandType}.
      * @param img Indicates the image to set.
      * @param position Indicates the start position of this image.
@@ -213,6 +233,31 @@ public:
      * @version 1.0
      */
     void SetHandImage(HandType type, const UIImageView& img, Point position, Point center);
+
+    /**
+     * @brief Sets the image used to draw a clock hand at a caller-requested size.
+     *
+     * The original image pixels and header (stride) are preserved unchanged on
+     * the hand; only the drawing {@link TransformMap} is built so that the
+     * original-size image is scaled to @p width x @p height, then rotated
+     * around the (post-scale) caller @p center, and finally translated to
+     * @p position. @p center is interpreted relative to the scaled image's
+     * top-left corner.
+     *
+     * @param type Indicates the clock hand type, as enumerated in {@link HandType}.
+     * @param img Indicates the image to set.
+     * @param position Indicates the target top-left position of this image.
+     * @param center Indicates the rotation center, relative to the scaled image.
+     * @param width Indicates the target width in pixels (must be > 0).
+     * @param height Indicates the target height in pixels (must be > 0).
+     * @return Returns <b>true</b> if the image was loaded successfully and the
+     *         hand was configured; returns <b>false</b> if @p width or
+     *         @p height is not positive or the image could not be opened.
+     * @since 6.0
+     * @version 1.0
+     */
+    bool SetHandImage(HandType type, const UIImageView& img, Point position, Point center,
+                      int16_t width, int16_t height);
 
     /**
      * @brief Sets the line used to draw a clock hand.

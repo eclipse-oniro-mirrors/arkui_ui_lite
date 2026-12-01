@@ -121,6 +121,13 @@ public:
      */
     void Show();
 
+    bool IsShowing() const
+    {
+        return isShowing_;
+    }
+
+    void Dismiss();
+
     /**
      * @brief Sets the button color.
      *

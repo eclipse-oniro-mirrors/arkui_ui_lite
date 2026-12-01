@@ -580,6 +580,15 @@ void UIAbstractScroll::OnPostDraw(BufferInfo& gfxDstBuffer, const Rect& invalida
     UIView::OnPostDraw(gfxDstBuffer, invalidatedArea);
 }
 
+uint16_t UIAbstractScroll::GetCapiScrollBarWidth() const
+{
+#if GRAPHIC_ENABLE_SCROLL_FLAG
+    return GetScrollBarWidth();
+#else
+    return SCROLL_BAR_WIDTH;
+#endif
+}
+
 void UIAbstractScroll::RefreshAnimator()
 {
 #if DEFAULT_ANIMATION

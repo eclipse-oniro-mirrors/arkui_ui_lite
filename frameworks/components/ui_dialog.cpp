@@ -108,6 +108,10 @@ UIDialog::UIDialog()
 UIDialog::~UIDialog()
 {
     onCancelListener_ = nullptr;
+    Dismiss();
+    if (windowRootView_ != nullptr && dialogLayer_ != nullptr) {
+        windowRootView_->Remove(dialogLayer_);
+    }
     if (dialogLayer_ != nullptr) {
         dialogLayer_->RemoveAll();
         delete dialogLayer_;
@@ -141,7 +145,8 @@ UIDialog::~UIDialog()
         delete line2_;
         line2_ = nullptr;
     }
-    if ((windowRootView_ != nullptr) && !RootView::DestroyWindowRootView(windowRootView_)) {
+    if (windowRootView_ != nullptr) {
+        RootView::DestroyWindowRootView(windowRootView_);
         windowRootView_ = nullptr;
     }
     if (dialogClickListener_ != nullptr) {
@@ -241,12 +246,23 @@ void UIDialog::Show()
     SetTitleLabel();
     SetTextLabel();
     InitDialog();
+    if (dialogLayer_ == nullptr || windowRootView_ == nullptr) {
+        return;
+    }
     AddComponents();
     MeasureSize();
     Layout();
     CreateDialogWindow();
-    window_->Show();
-    isShowing_ = true;
+    if (window_ != nullptr) {
+        window_->Show();
+        isShowing_ = true;
+    }
+}
+
+void UIDialog::Dismiss()
+{
+    DestroyWindow();
+    isShowing_ = false;
 }
 
 void UIDialog::SetTitleLabel()
@@ -301,6 +317,10 @@ void UIDialog::InitDialog()
     }
     if (windowRootView_ == nullptr) {
         windowRootView_ = RootView::GetWindowRootView();
+        if (windowRootView_ == nullptr) {
+            GRAPHIC_LOGE("new window root fail");
+            return;
+        }
         windowRootView_->SetWidth(Screen::GetInstance().GetWidth());
         windowRootView_->SetHeight(Screen::GetInstance().GetHeight());
         windowRootView_->SetTouchable(true);
@@ -333,7 +353,7 @@ void UIDialog::AddComponents()
     if (button3_ != nullptr) {
         dialogLayer_->Add(button3_);
     }
-    if (buttonNum_ > 1) {
+    if (buttonNum_ > 1 && line1_ == nullptr) {
         line1_ = new UIView();
         if (line1_ == nullptr) {
             GRAPHIC_LOGE("new UIView fail");
@@ -345,7 +365,7 @@ void UIDialog::AddComponents()
         line1_->SetStyle(STYLE_BACKGROUND_OPA, LINE_OPA);
         dialogLayer_->Add(line1_);
     }
-    if (buttonNum_ == 3) { // 3: three buttons
+    if (buttonNum_ == 3 && line2_ == nullptr) { // 3: three buttons
         line2_ = new UIView();
         if (line2_ == nullptr) {
             GRAPHIC_LOGE("new UIView fail");

@@ -487,6 +487,8 @@ public:
     }
 #endif
 
+    uint16_t GetCapiScrollBarWidth() const;
+
     void SetScrollBarSide(uint8_t side)
     {
         scrollBarSide_ = side;

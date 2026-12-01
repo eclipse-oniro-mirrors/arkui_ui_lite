@@ -46,6 +46,10 @@ void UIAnalogClock::SetHandImage(HandType type, const UIImageView& img, Point po
     hand->preAngle_ = 0;
     hand->nextAngle_ = 0;
     hand->drawtype_ = DrawType::DRAW_IMAGE;
+    /* Native-size path: clear any previously configured target size so the
+       original 1.0 behavior (no scaling) is restored on re-configuration. */
+    hand->imgTargetWidth_ = 0;
+    hand->imgTargetHeight_ = 0;
 
     if (img.GetSrcType() == IMG_SRC_FILE) {
         CacheEntry entry;
@@ -61,6 +65,48 @@ void UIAnalogClock::SetHandImage(HandType type, const UIImageView& img, Point po
         }
         hand->imageInfo_ = *(img.GetImageInfo());
     }
+}
+
+bool UIAnalogClock::SetHandImage(HandType type, const UIImageView& img, Point position, Point center,
+                                 int16_t width, int16_t height)
+{
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    Hand* hand = nullptr;
+    if (type == HandType::HOUR_HAND) {
+        hand = &hourHand_;
+    } else if (type == HandType::MINUTE_HAND) {
+        hand = &minuteHand_;
+    } else {
+        hand = &secondHand_;
+    }
+
+    hand->center_ = center;
+    hand->position_ = position;
+    hand->initAngle_ = 0;
+    hand->preAngle_ = 0;
+    hand->nextAngle_ = 0;
+    hand->drawtype_ = DrawType::DRAW_IMAGE;
+    hand->imgTargetWidth_ = width;
+    hand->imgTargetHeight_ = height;
+
+    if (img.GetSrcType() == IMG_SRC_FILE) {
+        CacheEntry entry;
+        RetCode ret = CacheManager::GetInstance().Open(img.GetPath(), *style_, entry);
+        if (ret != RetCode::OK) {
+            hand->imageInfo_.data = nullptr;
+            return false;
+        }
+        hand->imageInfo_ = entry.GetImageInfo();
+    } else {
+        if (img.GetImageInfo() == nullptr) {
+            hand->imageInfo_.data = nullptr;
+            return false;
+        }
+        hand->imageInfo_ = *(img.GetImageInfo());
+    }
+    return true;
 }
 
 void UIAnalogClock::SetHandLine(HandType type,
@@ -242,18 +288,46 @@ void UIAnalogClock::CalculateRedrawArea(const Rect& current, Hand& hand, bool cl
     int16_t imgWidth = hand.imageInfo_.header.width;
     int16_t imgHeight = hand.imageInfo_.header.height;
 
-    int16_t left = hand.position_.x + current.GetLeft();
-    int16_t right = left + imgWidth - 1;
-    int16_t top = hand.position_.y + current.GetTop();
-    int16_t bottom = top + imgHeight - 1;
-    Rect imgRect(left, top, right, bottom);
-    TransformMap backwardMap(imgRect);
-    Vector2<float> pivot;
-    pivot.x_ = hand.center_.x;
-    pivot.y_ = hand.center_.y;
+    TransformMap backwardMap;
+    if ((hand.drawtype_ == DrawType::DRAW_IMAGE) &&
+        (hand.imgTargetWidth_ > 0) && (hand.imgTargetHeight_ > 0) &&
+        (imgWidth > 0) && (imgHeight > 0)) {
+        /*
+         * Scaled image hand. The original pixel data and header (stride) stay
+         * untouched on hand.imageInfo_; only the TransformMap describes the
+         * target geometry. The transform is composed as:
+         *   1. scale the original-size rect (0,0,imgWidth-1,imgHeight-1) to
+         *      the caller-requested imgTargetWidth_ x imgTargetHeight_;
+         *   2. rotate around the post-scale caller center (hand.center_);
+         *   3. translate to position_ offset by the clock rect origin.
+         * The ops are applied to a point in that order (scale, then rotate,
+         * then translate), which is what GetBoxRect/GetPolygon below reflect.
+         */
+        Rect origRect(0, 0, imgWidth - 1, imgHeight - 1);
+        backwardMap = TransformMap(origRect);
+        Vector2<float> scale(static_cast<float>(hand.imgTargetWidth_) / static_cast<float>(imgWidth),
+                             static_cast<float>(hand.imgTargetHeight_) / static_cast<float>(imgHeight));
+        backwardMap.Scale(scale, Vector2<float>(0.0f, 0.0f));
+        Vector2<float> pivot(static_cast<float>(hand.center_.x), static_cast<float>(hand.center_.y));
+        backwardMap.Rotate(hand.nextAngle_ - hand.initAngle_, pivot);
+        Vector2<int16_t> trans(static_cast<int16_t>(hand.position_.x + current.GetLeft()),
+                               static_cast<int16_t>(hand.position_.y + current.GetTop()));
+        backwardMap.Translate(trans);
+    } else {
+        /* Original behavior: place the native-size rect at position_ and
+           rotate around the caller center (kept in the clock space). */
+        int16_t left = hand.position_.x + current.GetLeft();
+        int16_t right = left + imgWidth - 1;
+        int16_t top = hand.position_.y + current.GetTop();
+        int16_t bottom = top + imgHeight - 1;
+        Rect imgRect(left, top, right, bottom);
+        backwardMap = TransformMap(imgRect);
+        Vector2<float> pivot;
+        pivot.x_ = hand.center_.x;
+        pivot.y_ = hand.center_.y;
+        backwardMap.Rotate(hand.nextAngle_ - hand.initAngle_, pivot);
+    }
 
-    /* Rotate the specified angle,  */
-    backwardMap.Rotate(hand.nextAngle_ - hand.initAngle_, pivot);
     Rect redraw = hand.target_;
     hand.target_ = backwardMap.GetBoxRect();
     hand.trans_ = backwardMap;

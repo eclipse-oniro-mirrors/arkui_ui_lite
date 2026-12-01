@@ -281,6 +281,12 @@ void UICanvas::Clear()
         curDraw->data_.param = nullptr;
     }
     drawCmdList_.Clear();
+#if !defined(ENABLE_CANVAS_EXTEND) || !ENABLE_CANVAS_EXTEND
+    // The final queued path command releases its shared UICanvasPath.
+    // Do not leave path_ pointing at that freed allocation: the destructor
+    // and the next BeginPath/Clear would read its strokeCount_.
+    path_ = nullptr;
+#endif
     if (vertices_ != nullptr) {
         delete vertices_;
         vertices_ = nullptr;
