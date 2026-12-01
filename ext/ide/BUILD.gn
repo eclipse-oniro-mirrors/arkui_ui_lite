@@ -66,6 +66,7 @@ if (os_level != "standard" || build_ohos_sdk == true) {
       "icu:icu_font",
       "libjpeg-turbo:turbojpeg_static",
       "libpng:libpng_static",
+      "qrcode_generator:qrcodegen",
     ]
     public_deps = [ ":graphic_utils_static_ide" ]
     public_configs = [ ":graphic_public_config_ide" ]
