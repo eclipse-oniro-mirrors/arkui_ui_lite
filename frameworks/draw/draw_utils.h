@@ -347,6 +347,8 @@ private:
 
     static void DrawTriangleTrueColorBilinear565(const TriangleScanInfo& triangle, const ColorMode bufferMode);
 
+    static void DrawTriangleTrueColorBilinear4444(const TriangleScanInfo& triangle, const ColorMode bufferMode);
+
     static void DrawTriangleTrueColorBilinear888(const TriangleScanInfo& triangle, const ColorMode bufferMode);
 
     static void Draw3DTriangleTrueColorBilinear8888(const TriangleScanInfo& triangle, const ColorMode bufferMode);

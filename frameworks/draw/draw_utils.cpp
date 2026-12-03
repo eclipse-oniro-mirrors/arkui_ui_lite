@@ -951,6 +951,244 @@ void DrawUtils::DrawTriangleTrueColorBilinear565(const TriangleScanInfo& in, con
     }
 }
 
+#if ENABLE_FIXED_POINT
+/* Calculate scanline range, start texture coordinates (Q15 fixed-point) and screen buffer
+ * address for one output line of ARGB4444 bilinear texture sampling. */
+static void Bilinear4444GetScanline(const TriangleScanInfo& in, int16_t xMinErr, int16_t xMaxErr,
+                                    int16_t maskLeft, int16_t maskRight, int16_t y, int16_t& xMin, int16_t& xMax,
+                                    int64_t& u, int64_t& v, uint8_t*& screenBuffer)
+{
+    int16_t tempV = FO_TO_INTEGER(in.edge1.curX) + xMinErr;
+    xMin = MATH_MAX(tempV, maskLeft);
+    tempV = FO_TO_INTEGER(in.edge2.curX) + xMaxErr;
+    xMax = MATH_MIN(tempV, maskRight);
+    int16_t diffX = xMin - FO_TO_INTEGER(in.edge1.curX);
+    in.init.verticalU += in.init.duHorizon * diffX;
+    in.init.verticalV += in.init.dvHorizon * diffX;
+    u = in.init.verticalU;
+    v = in.init.verticalV;
+    screenBuffer = in.screenBuffer + (y * in.screenBufferWidth + xMin) * in.bufferPxSize;
+}
+#else
+/* Calculate scanline range, start texture coordinates (float) and screen buffer address
+ * for one output line of ARGB4444 bilinear texture sampling. */
+static void Bilinear4444GetScanline(const TriangleScanInfo& in, int16_t xMinErr, int16_t xMaxErr,
+                                    int16_t maskLeft, int16_t maskRight, int16_t y, int16_t& xMin, int16_t& xMax,
+                                    float& u, float& v, uint8_t*& screenBuffer)
+{
+    xMin = MATH_MAX(static_cast<int16_t>(in.edge1.curX + xMinErr), maskLeft);
+    xMax = MATH_MIN(static_cast<int16_t>(in.edge2.curX + xMaxErr), maskRight);
+    int16_t diffX = (xMin - static_cast<int32_t>(in.edge1.curX));
+    in.init.verticalU += in.init.duHorizon * diffX;
+    in.init.verticalV += in.init.dvHorizon * diffX;
+    u = in.init.verticalU;
+    v = in.init.verticalV;
+    screenBuffer = in.screenBuffer + (y * in.screenBufferWidth + xMin) * in.bufferPxSize;
+}
+#endif
+
+/* Read the 2x2 texel quad (v1..v4) of an ARGB4444 image around (intU, intV). */
+static void Read4444TexelQuad(const TriangleScanInfo& in, int16_t intU, int16_t intV,
+                              uint16_t& v1, uint16_t& v2, uint16_t& v3, uint16_t& v4)
+{
+#if ENABLE_ARM_MATH
+    uint32_t val1 = __SMUAD(intV, in.srcLineWidth);
+    uint32_t val2 = __SMUAD(intU, in.pixelSize);
+    uint32_t px1 = val1 + val2;
+#else
+    uint32_t px1 = intV * in.srcLineWidth + intU * in.pixelSize;
+#endif
+    uint8_t* imgHead = const_cast<uint8_t*>(in.info.data);
+    v1 = *(reinterpret_cast<uint16_t*>(&imgHead[px1]));
+    v2 = *(reinterpret_cast<uint16_t*>(&imgHead[px1 + in.pixelSize]));
+    v3 = *(reinterpret_cast<uint16_t*>(&imgHead[px1 + in.srcLineWidth]));
+    v4 = *(reinterpret_cast<uint16_t*>(&imgHead[px1 + in.srcLineWidth + in.pixelSize]));
+}
+
+/* Extract ARGB4444 nibbles of one texel and scale each channel to 8-bit domain. */
+static inline void UnpackARGB4444(uint16_t v, uint8_t& a, uint8_t& r, uint8_t& g, uint8_t& b)
+{
+    a = ((v >> 12) & 0x0F) << 4; // 12: alpha offset in ARGB4444
+    r = ((v >> 8) & 0x0F) << 4;  // 8: red offset in ARGB4444
+    g = ((v >> 4) & 0x0F) << 4;  // 4: green offset in ARGB4444
+    b = (v & 0x0F) << 4;
+}
+
+#if ENABLE_FIXED_POINT
+/* Sample one ARGB4444 texture point at (u, v) in Q15 fixed-point, bilinear interpolated. */
+static bool Bilinear4444Sample(const TriangleScanInfo& in, int64_t u, int64_t v,
+                               uint8_t& resA, uint8_t& resR, uint8_t& resG, uint8_t& resB)
+{
+    int16_t intU = FO_TO_INTEGER(u);
+    int16_t intV = FO_TO_INTEGER(v);
+    if (!((u >= 0) && (intU < (in.info.header.width - 1)) && (v >= 0) && (intV < (in.info.header.height - 1)))) {
+        return false;
+    }
+    uint16_t v1, v2, v3, v4;
+    Read4444TexelQuad(in, intU, intV, v1, v2, v3, v4);
+    uint8_t a1, r1, g1, b1;
+    uint8_t a2, r2, g2, b2;
+    uint8_t a3, r3, g3, b3;
+    uint8_t a4, r4, g4, b4;
+    UnpackARGB4444(v1, a1, r1, g1, b1);
+    UnpackARGB4444(v2, a2, r2, g2, b2);
+    UnpackARGB4444(v3, a3, r3, g3, b3);
+    UnpackARGB4444(v4, a4, r4, g4, b4);
+    // parameters below are Q15 fixed-point number
+    int64_t decU = FO_DECIMAL(u);
+    int64_t decV = FO_DECIMAL(v);
+    int64_t decUMinus1 = FIXED_NUM_1 - decU;
+    int64_t decVMinus1 = FIXED_NUM_1 - decV;
+    int64_t w1 = FO_MUL(decUMinus1, decVMinus1);
+    int64_t w2 = FO_MUL(decU, decVMinus1);
+    int64_t w3 = FO_MUL(decUMinus1, decV);
+    int64_t w4 = FO_MUL(decU, decV);
+    // parameters above are Q15 fixed-point number
+#if ENABLE_ARM_MATH
+    const int64_t outR = __SMUAD(r1, w1) + __SMUAD(r2, w2) + __SMUAD(r3, w3) + __SMUAD(r4, w4);
+    const int64_t outG = __SMUAD(g1, w1) + __SMUAD(g2, w2) + __SMUAD(g3, w3) + __SMUAD(g4, w4);
+    const int64_t outB = __SMUAD(b1, w1) + __SMUAD(b2, w2) + __SMUAD(b3, w3) + __SMUAD(b4, w4);
+    const int64_t outA = __SMUAD(a1, w1) + __SMUAD(a2, w2) + __SMUAD(a3, w3) + __SMUAD(a4, w4);
+#else
+    const int64_t outR = r1 * w1 + r2 * w2 + r3 * w3 + r4 * w4;
+    const int64_t outG = g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4;
+    const int64_t outB = b1 * w1 + b2 * w2 + b3 * w3 + b4 * w4;
+    const int64_t outA = a1 * w1 + a2 * w2 + a3 * w3 + a4 * w4;
+#endif
+    resR = static_cast<uint8_t>(outR >> FIXED_Q_NUM);
+    resG = static_cast<uint8_t>(outG >> FIXED_Q_NUM);
+    resB = static_cast<uint8_t>(outB >> FIXED_Q_NUM);
+    resA = static_cast<uint8_t>(outA >> FIXED_Q_NUM);
+    return true;
+}
+#else
+/* Sample one ARGB4444 texture point at (u, v) in float, bilinear interpolated. */
+static bool Bilinear4444Sample(const TriangleScanInfo& in, float u, float v,
+                               uint8_t& resA, uint8_t& resR, uint8_t& resG, uint8_t& resB)
+{
+    const int16_t intU = static_cast<int16_t>(u);
+    const int16_t intV = static_cast<int16_t>(v);
+    if (!((u >= 0) && (intU < in.info.header.width - 1) && (v >= 0) && (intV < in.info.header.height - 1))) {
+        return false;
+    }
+    uint16_t v1, v2, v3, v4;
+    Read4444TexelQuad(in, intU, intV, v1, v2, v3, v4);
+    uint8_t a1, r1, g1, b1;
+    uint8_t a2, r2, g2, b2;
+    uint8_t a3, r3, g3, b3;
+    uint8_t a4, r4, g4, b4;
+    UnpackARGB4444(v1, a1, r1, g1, b1);
+    UnpackARGB4444(v2, a2, r2, g2, b2);
+    UnpackARGB4444(v3, a3, r3, g3, b3);
+    UnpackARGB4444(v4, a4, r4, g4, b4);
+    const float decU = u - intU;
+    const float decV = v - intV;
+    const float decUMinus1 = 1 - decU;
+    const float decVMinus1 = 1 - decV;
+    const int32_t w1 = static_cast<int32_t>(decUMinus1 * decVMinus1 * 256.0f); // 256:shift 8 bit left
+    const int32_t w2 = static_cast<int32_t>(decU * decVMinus1 * 256.0f);       // 256:shift 8 bit left
+    const int32_t w3 = static_cast<int32_t>(decUMinus1 * decV * 256.0f);       // 256:shift 8 bit left
+    const int32_t w4 = static_cast<int32_t>(decU * decV * 256.0f);             // 256:shift 8 bit left
+#if ENABLE_ARM_MATH
+    const int64_t outR = __SMUAD(r1, w1) + __SMUAD(r2, w2) + __SMUAD(r3, w3) + __SMUAD(r4, w4);
+    const int64_t outG = __SMUAD(g1, w1) + __SMUAD(g2, w2) + __SMUAD(g3, w3) + __SMUAD(g4, w4);
+    const int64_t outB = __SMUAD(b1, w1) + __SMUAD(b2, w2) + __SMUAD(b3, w3) + __SMUAD(b4, w4);
+    const int64_t outA = __SMUAD(a1, w1) + __SMUAD(a2, w2) + __SMUAD(a3, w3) + __SMUAD(a4, w4);
+#else
+    const int64_t outR = r1 * w1 + r2 * w2 + r3 * w3 + r4 * w4;
+    const int64_t outG = g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4;
+    const int64_t outB = b1 * w1 + b2 * w2 + b3 * w3 + b4 * w4;
+    const int64_t outA = a1 * w1 + a2 * w2 + a3 * w3 + a4 * w4;
+#endif
+    resR = static_cast<uint8_t>(outR >> 8); // 8:shift 8 bit right
+    resG = static_cast<uint8_t>(outG >> 8); // 8:shift 8 bit right
+    resB = static_cast<uint8_t>(outB >> 8); // 8:shift 8 bit right
+    resA = static_cast<uint8_t>(outA >> 8); // 8:shift 8 bit right
+    return true;
+}
+#endif
+
+/* Write one bilinear interpolated ARGB4444 sample to the screen buffer. */
+static void Bilinear4444WritePixel(uint8_t* screenBuffer, const ColorMode bufferMode, uint8_t resA,
+                                   uint8_t resR, uint8_t resG, uint8_t resB, uint8_t opaScale)
+{
+    if (opaScale == OPA_OPAQUE && resA == OPA_OPAQUE) {
+        COLOR_FILL_COVER(screenBuffer, bufferMode, resR >> 3, resG >> 2, resB >> 3, RGB565);
+    } else {
+        uint16_t argb4444 = (static_cast<uint16_t>(resA) >> 4) << 12 | // 12: alpha offset in ARGB4444
+                            (static_cast<uint16_t>(resR) >> 4) << 8 |  // 8: red offset in ARGB4444
+                            (static_cast<uint16_t>(resG) >> 4) << 4 |  // 4: green offset in ARGB4444
+                            (static_cast<uint16_t>(resB) >> 4);
+        COLOR_FILL_BLEND(screenBuffer, bufferMode, &argb4444, ARGB4444, opaScale);
+    }
+}
+
+#if ENABLE_FIXED_POINT
+/* Sample and write one ARGB4444 pixel (Q15 fixed-point texture coordinates) to the screen. */
+static void Bilinear4444DrawPixel(const TriangleScanInfo& in, const ColorMode bufferMode,
+                                  uint8_t* screenBuffer, int64_t u, int64_t v)
+{
+    uint8_t resA;
+    uint8_t resR;
+    uint8_t resG;
+    uint8_t resB;
+    if (Bilinear4444Sample(in, u, v, resA, resR, resG, resB)) {
+        Bilinear4444WritePixel(screenBuffer, bufferMode, resA, resR, resG, resB, in.opaScale);
+    }
+}
+#else
+/* Sample and write one ARGB4444 pixel (float texture coordinates) to the screen. */
+static void Bilinear4444DrawPixel(const TriangleScanInfo& in, const ColorMode bufferMode,
+                                  uint8_t* screenBuffer, float u, float v)
+{
+    uint8_t resA;
+    uint8_t resR;
+    uint8_t resG;
+    uint8_t resB;
+    if (Bilinear4444Sample(in, u, v, resA, resR, resG, resB)) {
+        Bilinear4444WritePixel(screenBuffer, bufferMode, resA, resR, resG, resB, in.opaScale);
+    }
+}
+#endif
+
+void DrawUtils::DrawTriangleTrueColorBilinear4444(const TriangleScanInfo& in, const ColorMode bufferMode)
+{
+    int16_t maskLeft = in.mask.GetLeft();
+    int16_t maskRight = in.mask.GetRight();
+    int16_t xMinErr = 0;
+    int16_t xMaxErr = 0;
+    GetXAxisErrForJunctionLine(in.ignoreJunctionPoint, in.isRightPart, xMinErr, xMaxErr);
+    for (int16_t y = in.yMin; y <= in.yMax; y++) {
+        int16_t xMin;
+        int16_t xMax;
+        uint8_t* screenBuffer;
+#if ENABLE_FIXED_POINT
+        int64_t u;
+        int64_t v;
+#else
+        float u;
+        float v;
+#endif
+        Bilinear4444GetScanline(in, xMinErr, xMaxErr, maskLeft, maskRight, y, xMin, xMax, u, v, screenBuffer);
+        for (int16_t x = xMin; x <= xMax; x++) {
+            Bilinear4444DrawPixel(in, bufferMode, screenBuffer, u, v);
+            u += in.init.duHorizon;
+            v += in.init.dvHorizon;
+            screenBuffer += in.bufferPxSize;
+        }
+        StepToNextLine(in.edge1, in.edge2);
+        in.init.verticalU += in.init.duVertical;
+        in.init.verticalV += in.init.dvVertical;
+#if ENABLE_FIXED_POINT
+        int16_t deltaX = FO_TO_INTEGER(in.edge1.curX) - xMin;
+#else
+        int16_t deltaX = static_cast<int16_t>(in.edge1.curX) - xMin;
+#endif
+        in.init.verticalU += in.init.duHorizon * deltaX;
+        in.init.verticalV += in.init.dvHorizon * deltaX;
+    }
+}
+
 void DrawUtils::DrawTriangleTrueColorBilinear888(const TriangleScanInfo& in, const ColorMode bufferMode)
 {
     int16_t maskLeft = in.mask.GetLeft();
@@ -1631,6 +1869,20 @@ void DrawUtils::DrawTriangleTrueColorNearest(const TriangleScanInfo& in, const C
                         }
                         break;
                     }
+                    case ARGB4444: {
+                        uint16_t u16 = *(reinterpret_cast<uint16_t*>(&imgHead[px1]));
+                        uint8_t alpha = (u16 >> 12) & 0xF; // 12: alpha offset in ARGB4444
+                        if ((in.opaScale == OPA_OPAQUE) && (alpha == 0xF)) {
+                            // Scale 4-bit channels to 5/6/5-bit domain of RGB565
+                            uint8_t r5 = ((u16 >> 8) & 0x0F) << 1;  // 8: red offset, 4bit to 5bit
+                            uint8_t g6 = ((u16 >> 4) & 0x0F) << 2;  // 4: green offset, 4bit to 6bit
+                            uint8_t b5 = (u16 & 0x0F) << 1;         // 4bit to 5bit
+                            COLOR_FILL_COVER(screenBuffer, bufferMode, r5, g6, b5, RGB565);
+                        } else {
+                            COLOR_FILL_BLEND(screenBuffer, bufferMode, &u16, ARGB4444, in.opaScale);
+                        }
+                        break;
+                    }
                     default:
                         return;
                 }
@@ -1699,7 +1951,8 @@ void DrawUtils::SetFucInfo(BufferInfo& gfxDstBuffer, const TrianglePartInfo& par
     uint8_t pixelSize;
     DrawTriangleTransformFuc fuc;
     bool isTrueColor = (part.info.header.colorMode == ARGB8888) || (part.info.header.colorMode == RGB888) ||
-                       (part.info.header.colorMode == RGB565) || (part.info.header.colorMode == XRGB8888);
+                       (part.info.header.colorMode == RGB565) || (part.info.header.colorMode == XRGB8888) ||
+                       (part.info.header.colorMode == ARGB4444);
     if (isTrueColor) {
         pixelSize = part.info.pxSize >> SHIFT_3;
         if (part.info.algorithm == TransformAlgorithm::NEAREST_NEIGHBOR) {
@@ -1712,6 +1965,8 @@ void DrawUtils::SetFucInfo(BufferInfo& gfxDstBuffer, const TrianglePartInfo& par
             }
         } else if (part.info.header.colorMode == RGB888) {
             fuc = DrawTriangleTrueColorBilinear888;
+        } else if (part.info.header.colorMode == ARGB4444) {
+            fuc = DrawTriangleTrueColorBilinear4444;
         } else {
             fuc = DrawTriangleTrueColorBilinear565;
         }

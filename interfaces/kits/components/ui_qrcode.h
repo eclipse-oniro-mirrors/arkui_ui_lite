@@ -36,6 +36,7 @@
 #define GRAPHIC_LITE_UI_QRCODE_H
 
 #include "components/ui_image_view.h"
+#include "graphic_config.h"
 
 struct QrcodeImage;
 struct BarcodeImage;
@@ -134,7 +135,11 @@ private:
     void FillBarcodeColor();
     void GetBarcodeDestData(uint8_t* destData, int32_t outFilePixelPrescaler, int32_t height);
 
+#if ENABLE_IMAGE_RGB565_MODE
+    static constexpr uint8_t QRCODE_FACTOR_NUM = 2;
+#else
     static constexpr uint8_t QRCODE_FACTOR_NUM = 4;
+#endif
     ImageInfo imageInfo_;
     int16_t width_;
     bool needDraw_;

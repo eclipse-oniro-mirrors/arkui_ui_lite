@@ -14,7 +14,9 @@
  */
 
 #include "dock/screen_device_proxy.h"
+
 #include "draw/draw_utils.h"
+#include "engines/gfx/gfx_engine_manager.h"
 #include "gfx_utils/graphic_log.h"
 #include "securec.h"
 
@@ -101,6 +103,13 @@ ColorMode ScreenDeviceProxy::GetBufferMode()
     if (useAnimatorBuff_) {
         return animatorBufferMode_;
     }
+    BaseGfxEngine* engine = BaseGfxEngine::GetInstance();
+    if (engine != nullptr) {
+        BufferInfo* fbInfo = engine->GetFBBufferInfo();
+        if (fbInfo != nullptr) {
+            return fbInfo->mode;
+        }
+    }
     return frameBufferMode_;
 }
 
@@ -118,7 +127,7 @@ bool ScreenDeviceProxy::GetScreenBitmapBuffer(uint8_t* dest, uint32_t size)
     if ((dest == nullptr) || (size == 0)) {
         return false;
     }
-    uint8_t byteSize = DrawUtils::GetByteSizeByColorMode(frameBufferMode_);
+    uint8_t byteSize = DrawUtils::GetByteSizeByColorMode(GetBufferMode());
     uint32_t bufSize = width_ * height_ * byteSize;
     if (size < bufSize) {
         return false;

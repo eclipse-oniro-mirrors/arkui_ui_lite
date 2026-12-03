@@ -890,10 +890,10 @@ void RootView::InitMapBufferInfo(BufferInfo* bufferInfo)
         dc_.mapBufferInfo = nullptr;
         return;
     }
-    dc_.mapBufferInfo->mode = ARGB8888;
+    dc_.mapBufferInfo->mode = dc_.bufferInfo->mode; // Keep the same mode as frame buffer
     dc_.mapBufferInfo->stride = dc_.mapBufferInfo->width * (DrawUtils::GetPxSizeByColorMode(dc_.mapBufferInfo->mode) >>
                                                             3); // 3: Shift right 3 bits
-    
+
     BaseGfxEngine* baseGfxEngine = BaseGfxEngine::GetInstance();
     baseGfxEngine->AdjustLineStride(*dc_.mapBufferInfo);
     uint32_t bufferSize = dc_.mapBufferInfo->stride * dc_.mapBufferInfo->height;
@@ -902,7 +902,11 @@ void RootView::InitMapBufferInfo(BufferInfo* bufferInfo)
     info.width = dc_.mapBufferInfo->width;
     info.height = dc_.mapBufferInfo->height;
     info.usage = HBM_USE_ASSIGN_SIZE | HBM_USE_MEM_MMZ;
-    info.format = PIXEL_FMT_RGBA_8888; // 4 bytes per pixel, matches ARGB8888
+    if (dc_.mapBufferInfo->mode == RGB565) {
+        info.format = PIXEL_FMT_RGB_565; // 2 bytes per pixel, matches RGB565
+    } else {
+        info.format = PIXEL_FMT_RGBA_8888; // 4 bytes per pixel, matches ARGB8888
+    }
     info.expectedSize = bufferSize;
 
     GrallocBuffer buffer;

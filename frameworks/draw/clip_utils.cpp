@@ -169,6 +169,14 @@ void ClipUtils::DrawPixel(int16_t x, int16_t y, uint8_t opa, const ImageInfo* im
             buffer[offset].alpha = buffer[offset].alpha * opa / OPA_OPAQUE;
             break;
         }
+        case ARGB4444: {
+            uint16_t* buffer = reinterpret_cast<uint16_t*>(const_cast<uint8_t*>(imageInfo->data));
+            uint16_t pixel = buffer[offset];
+            uint8_t a4 = (pixel >> 12) & 0xF; // 12: alpha offset in ARGB4444
+            a4 = a4 * opa / OPA_OPAQUE;
+            buffer[offset] = (pixel & 0x0FFF) | (a4 << 12); // 12: alpha offset in ARGB4444
+            break;
+        }
         default: {
             GRAPHIC_LOGE("Only images in ARGB8888 format are supported!");
             break;

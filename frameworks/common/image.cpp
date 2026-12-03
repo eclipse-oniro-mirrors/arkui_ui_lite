@@ -16,7 +16,9 @@
 #include "common/image.h"
 #include "common/image_decode_ability.h"
 #include "draw/draw_image.h"
+#include "draw/format_convert.h"
 #include "gfx_utils/file.h"
+#include "graphic_config.h"
 #include "gfx_utils/graphic_log.h"
 #include "imgdecode/cache_manager.h"
 #if ENABLE_JPEG
@@ -354,6 +356,74 @@ void Image::ApplyEdgeSmooth(uint8_t* srcData, uint16_t width, uint16_t height, u
 }
 #endif
 
+/* Get the decoded output color mode of a PNG image: ARGB4444 when the image has an alpha
+ * channel (or a tRNS chunk), otherwise RGB565, halving image memory. */
+static ColorMode GetPngColorMode(png_structp png, png_infop info, uint8_t colorType)
+{
+#if ENABLE_IMAGE_RGB565_MODE
+    bool hasAlpha = (colorType & PNG_COLOR_MASK_ALPHA) || png_get_valid(png, info, PNG_INFO_tRNS);
+    return hasAlpha ? ARGB4444 : RGB565;
+#else
+    return ARGB8888;
+#endif
+}
+
+#if ENABLE_IMAGE_RGB565_MODE
+/* Convert decoded PNG rows to packed 16-bit data: RGB rows to RGB565, RGBA rows to ARGB4444. */
+static void ConvertPngRowsTo16Bit(png_bytep* rowPointer, uint8_t* srcData,
+                                  uint16_t width, uint16_t height, ColorMode colorMode)
+{
+    uint32_t n = 0;
+    for (uint16_t y = 0; y < height; y++) {
+        png_bytep row = rowPointer[y];
+        if (colorMode == RGB565) {
+            // Row is RGB byte order, convert to packed RGB565
+            RGBConvertToRGB565(row, srcData + n, width);
+            n += static_cast<uint32_t>(width) * PIXEL_BYTES_16BIT;
+        } else {
+            // Row is RGBA byte order, convert to packed ARGB4444
+            RGBAConvertToARGB4444(row, srcData + n, width);
+            n += static_cast<uint32_t>(width) * PIXEL_BYTES_16BIT;
+        }
+    }
+}
+#endif
+
+/* Configure libpng transforms (grayscale/palette/depth/alpha) before reading pixel data,
+ * so that rows come out as RGB(A) byte order matching the target color mode. */
+static void ConfigPngTransforms(png_structp png, png_infop info,
+                                uint8_t colorType, uint8_t bitDepth, ColorMode colorMode)
+{
+    if ((colorType == PNG_COLOR_TYPE_GRAY) && (bitDepth < 8)) { // 8: Expand grayscale images to 8 bits
+        png_set_expand_gray_1_2_4_to_8(png);
+    }
+    if ((colorType == PNG_COLOR_TYPE_GRAY) || (colorType == PNG_COLOR_TYPE_GRAY_ALPHA)) {
+        png_set_gray_to_rgb(png);
+    }
+    if (colorType == PNG_COLOR_TYPE_PALETTE) {
+        png_set_palette_to_rgb(png);
+    }
+    if (bitDepth == 16) { // 16: Chop 16-bit depth images to 8-bit depth
+        png_set_strip_16(png);
+    }
+    if (png_get_valid(png, info, PNG_INFO_tRNS)) {
+        png_set_tRNS_to_alpha(png);
+    }
+#if ENABLE_IMAGE_RGB565_MODE
+    if (colorMode == ARGB4444) {
+        if (!(colorType & PNG_COLOR_MASK_ALPHA)) {
+            png_set_add_alpha(png, 0xFF, PNG_FILLER_AFTER);
+        }
+    } else {
+        png_set_strip_alpha(png);
+    }
+#else
+    if (!(colorType & PNG_COLOR_MASK_ALPHA)) {
+        png_set_add_alpha(png, 0xFF, PNG_FILLER_AFTER);
+    }
+#endif
+}
+
 bool Image::SetPNGSrc(const char* src)
 {
     srcType_ = IMG_SRC_UNKNOWN;
@@ -376,31 +446,14 @@ bool Image::SetPNGSrc(const char* src)
     png_init_io(png, infile);
     png_read_info(png, info);
 
-    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(ARGB8888) >> 3; // 3: Shift right 3 bits
     uint16_t width = png_get_image_width(png, info);
     uint16_t height = png_get_image_height(png, info);
     uint8_t colorType = png_get_color_type(png, info);
     uint8_t bitDepth = png_get_bit_depth(png, info);
+    ColorMode colorMode = GetPngColorMode(png, info, colorType);
+    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(colorMode) >> 3; // 3: Shift right 3 bits
     uint32_t dataSize = height * width * pixelByteSize;
-
-    if ((colorType == PNG_COLOR_TYPE_GRAY) && (bitDepth < 8)) { // 8: Expand grayscale images to the full 8 bits
-        png_set_expand_gray_1_2_4_to_8(png);
-    }
-    if ((colorType == PNG_COLOR_TYPE_GRAY) || (colorType == PNG_COLOR_TYPE_GRAY_ALPHA)) {
-        png_set_gray_to_rgb(png);
-    }
-    if (colorType == PNG_COLOR_TYPE_PALETTE) {
-        png_set_palette_to_rgb(png);
-    }
-    if (bitDepth == 16) { // 16: Chop 16-bit depth images to 8-bit depth
-        png_set_strip_16(png);
-    }
-    if (png_get_valid(png, info, PNG_INFO_tRNS)) {
-        png_set_tRNS_to_alpha(png);
-    }
-    if (!(colorType & PNG_COLOR_MASK_ALPHA)) {
-        png_set_add_alpha(png, 0xFF, PNG_FILLER_AFTER);
-    }
+    ConfigPngTransforms(png, info, colorType, bitDepth, colorMode);
     png_set_interlace_handling(png);
     png_read_update_info(png, info);
 
@@ -426,6 +479,9 @@ bool Image::SetPNGSrc(const char* src)
         UIFree(imgInfo);
         return false;
     }
+#if ENABLE_IMAGE_RGB565_MODE
+    ConvertPngRowsTo16Bit(rowPointer, srcData, width, height, colorMode);
+#else
     uint32_t n = 0;
     for (uint16_t y = 0; y < height; y++) {
         png_bytep row = rowPointer[y];
@@ -436,15 +492,18 @@ bool Image::SetPNGSrc(const char* src)
             srcData[n++] = row[x + 3]; // 3: Alpha channel
         }
     }
+#endif
     FreePngBytep(&rowPointer, height);
 
 #if defined(GRAPHIC_ENABLE_BLUR_EFFECT_FLAG) && GRAPHIC_ENABLE_BLUR_EFFECT_FLAG
-    ApplyEdgeSmooth(srcData, width, height, pixelByteSize);
+    if (colorMode == ARGB8888) {
+        ApplyEdgeSmooth(srcData, width, height, pixelByteSize);
+    }
 #endif
 
     imgInfo->header.width = width;
     imgInfo->header.height = height;
-    imgInfo->header.colorMode = ARGB8888;
+    imgInfo->header.colorMode = colorMode;
     imgInfo->dataSize = dataSize;
     imgInfo->data = srcData;
 
@@ -472,11 +531,21 @@ bool Image::SetJPEGSrc(const char* src)
     jpeg_read_header(&cinfo, TRUE);
     jpeg_start_decompress(&cinfo);
 
-    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(ARGB8888) >> 3; // 3: Shift right 3 bits
+#if ENABLE_IMAGE_RGB565_MODE
+    // JPEG has no alpha channel, output RGB565 to halve image memory
+    ColorMode colorMode = RGB565;
+#else
+    ColorMode colorMode = ARGB8888;
+#endif
+    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(colorMode) >> 3; // 3: Shift right 3 bits
     uint16_t width = cinfo.output_width;
     uint16_t height = cinfo.output_height;
     uint32_t dataSize = width * height * pixelByteSize;
+#if ENABLE_IMAGE_RGB565_MODE
+    uint16_t rowStride = cinfo.output_width * 3; // 3: JPEG decode outputs RGB, three bytes per pixel
+#else
     uint16_t rowStride = cinfo.output_width * pixelByteSize;
+#endif
     JSAMPARRAY buffer = (*cinfo.mem->alloc_sarray)(reinterpret_cast<j_common_ptr>(&cinfo), JPOOL_IMAGE, rowStride,
                                                    1); // 1: one-row-high array
     ImageInfo* imgInfo = static_cast<ImageInfo*>(UIMalloc(sizeof(ImageInfo)));
@@ -496,13 +565,23 @@ bool Image::SetJPEGSrc(const char* src)
     }
     uint32_t n = 0;
     while (cinfo.output_scanline < cinfo.output_height) {
-        jpeg_read_scanlines(&cinfo, buffer, 1);       // 1: read one line each time
+        jpeg_read_scanlines(&cinfo, buffer, 1); // 1: read one line each time
+#if ENABLE_IMAGE_RGB565_MODE
+        for (uint16_t x = 0; x < width * 3; x += 3) { // 3: color components per pixel
+            uint16_t rgb565 = static_cast<uint16_t>(((buffer[0][x] >> 3) << 11) |     // 11: red offset in RGB565
+                                                    ((buffer[0][x + 1] >> 2) << 5) |  // 5: green offset in RGB565
+                                                    (buffer[0][x + 2] >> 3));
+            srcData[n++] = static_cast<uint8_t>(rgb565 & 0xFF);
+            srcData[n++] = static_cast<uint8_t>((rgb565 >> HIGH_BYTE_SHIFT) & 0xFF);
+        }
+#else
         for (uint16_t x = 0; x < width * 3; x += 3) { // 3: color components per pixel
             srcData[n++] = buffer[0][x + 2];          // 2: B channel
             srcData[n++] = buffer[0][x + 1];          // 1: G channel
             srcData[n++] = buffer[0][x + 0];          // 0: R channel
             srcData[n++] = 255;                       // 255: set alpha channel
         }
+#endif
     }
     jpeg_finish_decompress(&cinfo);
     jpeg_destroy_decompress(&cinfo);
@@ -510,7 +589,7 @@ bool Image::SetJPEGSrc(const char* src)
 
     imgInfo->header.width = width;
     imgInfo->header.height = height;
-    imgInfo->header.colorMode = ARGB8888;
+    imgInfo->header.colorMode = colorMode;
     imgInfo->dataSize = dataSize;
     imgInfo->data = srcData;
 
