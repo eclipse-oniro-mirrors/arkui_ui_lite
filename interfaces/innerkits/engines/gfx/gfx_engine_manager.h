@@ -25,8 +25,8 @@
 #include "gfx_utils/transform.h"
 
 namespace OHOS {
-enum TextStyle : uint8_t;
 class BaseGfxEngine;
+enum TextStyle : uint8_t;
 enum BlendMode {
     BLEND_MODE,     /* no blending */
     BLEND_SRC,      /* S */

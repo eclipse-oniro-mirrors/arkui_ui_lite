@@ -58,7 +58,7 @@ struct LineBackgroundColorSpan : public HeapBase {
     ColorType linebackgroundColor;
 };
 
-struct StyleSpan {
+struct StyleSpan : public HeapBase {
     TextStyle textStyle;
     uint16_t start;
     uint16_t end;

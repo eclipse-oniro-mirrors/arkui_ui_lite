@@ -74,6 +74,7 @@ void SpannableString::SetTextStyle(TextStyle inputTextStyle, uint16_t startIndex
         }
     }
 }
+
 bool SpannableString::GetTextStyle(uint16_t index, TextStyle& textStyle)
 {
     bool hasFind = false;
@@ -140,7 +141,7 @@ void SpannableString::SetSpannableString(const SpannableString* input)
         SetFontHeight(node_height->data_.height, node_height->data_.start, node_height->data_.end);
         node_height = node_height->next_;
     }
-    ListNode<StyleSpan*>* node_span = input->styleList_.Begin();
+    ListNode<StyleSpan>* node_span = input->styleList_.Begin();
     while (node_span != input->styleList_.End()) {
         SetTextStyle(node_span->data_.textStyle, node_span->data_.start, node_span->data_.end);
         node_span = node_span->next_;
