@@ -25,6 +25,7 @@
 #include "gfx_utils/transform.h"
 
 namespace OHOS {
+enum TextStyle : uint8_t;
 class BaseGfxEngine;
 enum BlendMode {
     BLEND_MODE,     /* no blending */
@@ -96,6 +97,7 @@ struct LetterPathDataInfo {
     Rect fontRect;
     const ColorType color;
     const OpacityType opa;
+    TextStyle textStyle;
     float x;
     float y;
     const Style& style;

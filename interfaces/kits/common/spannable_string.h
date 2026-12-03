@@ -58,19 +58,10 @@ struct LineBackgroundColorSpan : public HeapBase {
     ColorType linebackgroundColor;
 };
 
-class StyleSpan : public HeapBase {
-public:
-    StyleSpan() {};
-    ~StyleSpan() {};
-    TextStyle textStyle_;
-    uint16_t start_;
-    uint16_t end_;
-    StyleSpan(TextStyle textStyle, uint16_t start, uint16_t end)
-    {
-        textStyle_ = textStyle;
-        start_ = start;
-        end_ = end;
-    };
+struct StyleSpan {
+    TextStyle textStyle;
+    uint16_t start;
+    uint16_t end;
 };
 class SpannableString : public HeapBase {
 public:
@@ -107,7 +98,7 @@ private:
 
     /* Record each letter having full text setting or not. */
     bool* isSpannable_;
-    List<StyleSpan*> styleList_;
+    List<StyleSpan> styleList_;
     List<FontSizeSpan> sizeList_;
     List<FontIdSpan> fontIdList_;
     List<LetterHeightSpan> heightList_;
