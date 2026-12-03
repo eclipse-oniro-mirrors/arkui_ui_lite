@@ -34,23 +34,23 @@ SpannableString::~SpannableString()
 
 void SpannableString::SetTextStyle(TextStyle inputTextStyle, uint16_t startIndex, uint16_t endIndex)
 {
-    if (sizeList_.IsEmpty()) {
+    if (styleList_.IsEmpty()) {
         StyleSpan inputSpan;
         inputSpan.start = startIndex;
         inputSpan.end = endIndex;
         inputSpan.textStyle = inputTextStyle;
-        sizeList_.PushFront(inputSpan);
+        styleList_.PushFront(inputSpan);
         SetSpannable(true, startIndex, endIndex);
         return;
     } else {
-        ListNode<StyleSpan>* tempSpan = sizeList_.Begin();
-        for (; ((tempSpan != nullptr) && (tempSpan != sizeList_.End())); tempSpan = tempSpan->next_) {
+        ListNode<StyleSpan>* tempSpan = styleList_.Begin();
+        for (; ((tempSpan != nullptr) && (tempSpan != styleList_.End())); tempSpan = tempSpan->next_) {
             bool needAddNode = true;
             uint16_t tempStart = tempSpan->data_.start;
             uint16_t tempEnd = tempSpan->data_.end;
-            uint8_t tempStyle = tempSpan->data_.textStyle;
+            TextStyle tempStyle = tempSpan->data_.textStyle;
             if (inputTextStyle == tempStyle) {
-                needAddNode = EqualInsert<StyleSpan>(startIndex, endIndex, tempStart, tempEnd, &tempSpan, sizeList_);
+                needAddNode = EqualInsert<StyleSpan>(startIndex, endIndex, tempStart, tempEnd, &tempSpan, styleList_);
             } else {
                 StyleSpan tempLeft;
                 tempLeft.start = tempStart;
@@ -61,14 +61,14 @@ void SpannableString::SetTextStyle(TextStyle inputTextStyle, uint16_t startIndex
                 tempRight.end = tempEnd;
                 tempRight.textStyle = tempStyle;
                 needAddNode = UnequalInsert<StyleSpan>(startIndex, endIndex, tempStart, tempEnd, &tempSpan,
-                                                          sizeList_, tempLeft, tempRight);
+                                                          styleList_, tempLeft, tempRight);
             }
             if (needAddNode) {
                 StyleSpan inputSpan;
                 inputSpan.start = startIndex;
                 inputSpan.end = endIndex;
                 inputSpan.textStyle = inputTextStyle;
-                sizeList_.PushBack(inputSpan);
+                styleList_.PushBack(inputSpan);
                 SetSpannable(true, startIndex, endIndex);
             }
         }
@@ -82,7 +82,7 @@ bool SpannableString::GetTextStyle(uint16_t index, TextStyle& textStyle)
         uint16_t tempStart = tempSpan->data_.start;
         uint16_t tempEnd = tempSpan->data_.end;
         if ((tempStart <= index) && (index < tempEnd)) {
-            textStyle = tempSpan->data_.textStyl;
+            textStyle = tempSpan->data_.textStyle;
             hasFind = true;
             break;
         }
