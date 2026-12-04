@@ -632,6 +632,7 @@ public:
         return linebackgroundColor_;
     }
 
+    void SetTextStyleSpan(TextStyle textStyle, uint16_t start, uint16_t end);
     void SetAbsoluteSizeSpan(uint16_t start, uint16_t end, uint8_t size);
     void SetRelativeSizeSpan(uint16_t start, uint16_t end, float size);
     virtual uint16_t GetLetterIndexByLinePosition(const Style& style, int16_t contentWidth,

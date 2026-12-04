@@ -96,9 +96,7 @@ struct LabelLetterInfo {
     uint16_t fontId;
     uint8_t shapingId;
     uint8_t fontSize;
-#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
     TextStyle textStyle;
-#endif
     bool baseLine;
     bool havebackgroundColor;
     ColorType& backgroundColor;

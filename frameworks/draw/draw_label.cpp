@@ -45,8 +45,8 @@ uint16_t DrawLabel::DrawTextOneLine(BufferInfo& gfxDstBuffer, const LabelLineInf
         uint32_t letter = TypedText::GetUTF8Next(labelLine.text, i, i);
         uint16_t fontId = labelLine.fontId;
         uint8_t fontSize = labelLine.fontSize;
-#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
         TextStyle textStyle = TEXT_STYLE_NORMAL;
+#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
         if (labelLine.textStyles) {
             textStyle = labelLine.textStyles[letterIndex];
         }
@@ -62,9 +62,7 @@ uint16_t DrawLabel::DrawTextOneLine(BufferInfo& gfxDstBuffer, const LabelLineInf
             labelLine.spannableString->GetFontSize(letterIndex, fontSize);
             havebackgroundColor = labelLine.spannableString->GetBackgroundColor(letterIndex, backgroundColor);
             labelLine.spannableString->GetForegroundColor(letterIndex, foregroundColor);
-#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
             labelLine.spannableString->GetTextStyle(letterIndex, textStyle);
-#endif
             haveLineBackgroundColor =
                 labelLine.spannableString->GetLineBackgroundColor(letterIndex, lineBackgroundColor);
         }
@@ -79,9 +77,7 @@ uint16_t DrawLabel::DrawTextOneLine(BufferInfo& gfxDstBuffer, const LabelLineInf
                                    fontId,
                                    0,
                                    fontSize,
-#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
                                    textStyle,
-#endif
                                    labelLine.baseLine,
                                    havebackgroundColor,
                                    backgroundColor,

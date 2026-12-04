@@ -34,19 +34,56 @@ SpannableString::~SpannableString()
 
 void SpannableString::SetTextStyle(TextStyle inputTextStyle, uint16_t startIndex, uint16_t endIndex)
 {
-    StyleSpan* style = new StyleSpan(inputTextStyle, startIndex, endIndex);
-    styleList_.PushBack(style);
-    SetSpannable(true, startIndex, endIndex);
+    if (styleList_.IsEmpty()) {
+        StyleSpan inputSpan;
+        inputSpan.start = startIndex;
+        inputSpan.end = endIndex;
+        inputSpan.textStyle = inputTextStyle;
+        styleList_.PushFront(inputSpan);
+        SetSpannable(true, startIndex, endIndex);
+        return;
+    } else {
+        ListNode<StyleSpan>* tempSpan = styleList_.Begin();
+        for (; ((tempSpan != nullptr) && (tempSpan != styleList_.End())); tempSpan = tempSpan->next_) {
+            bool needAddNode = true;
+            uint16_t tempStart = tempSpan->data_.start;
+            uint16_t tempEnd = tempSpan->data_.end;
+            TextStyle tempStyle = tempSpan->data_.textStyle;
+            if (inputTextStyle == tempStyle) {
+                needAddNode = EqualInsert<StyleSpan>(startIndex, endIndex, tempStart, tempEnd, &tempSpan, styleList_);
+            } else {
+                StyleSpan tempLeft;
+                tempLeft.start = tempStart;
+                tempLeft.end = startIndex;
+                tempLeft.textStyle = tempStyle;
+                StyleSpan tempRight;
+                tempRight.start = endIndex;
+                tempRight.end = tempEnd;
+                tempRight.textStyle = tempStyle;
+                needAddNode = UnequalInsert<StyleSpan>(startIndex, endIndex, tempStart, tempEnd, &tempSpan,
+                                                          styleList_, tempLeft, tempRight);
+            }
+            if (needAddNode) {
+                StyleSpan inputSpan;
+                inputSpan.start = startIndex;
+                inputSpan.end = endIndex;
+                inputSpan.textStyle = inputTextStyle;
+                styleList_.PushBack(inputSpan);
+                SetSpannable(true, startIndex, endIndex);
+            }
+        }
+    }
 }
+
 bool SpannableString::GetTextStyle(uint16_t index, TextStyle& textStyle)
 {
     bool hasFind = false;
-    ListNode<StyleSpan*>* tempSpan = styleList_.Begin();
+    ListNode<StyleSpan>* tempSpan = styleList_.Begin();
     for (; ((tempSpan != nullptr) && (tempSpan != styleList_.End())); tempSpan = tempSpan->next_) {
-        uint16_t tempStart = tempSpan->data_->start_;
-        uint16_t tempEnd = tempSpan->data_->end_;
+        uint16_t tempStart = tempSpan->data_.start;
+        uint16_t tempEnd = tempSpan->data_.end;
         if ((tempStart <= index) && (index < tempEnd)) {
-            textStyle = tempSpan->data_->textStyle_;
+            textStyle = tempSpan->data_.textStyle;
             hasFind = true;
             break;
         }
@@ -62,10 +99,6 @@ void SpannableString::Reset()
     isSpannable_ = nullptr;
     isSpannableLen_ = 0;
     if (styleList_.Size() > 0) {
-        for (auto iter = styleList_.Begin(); iter != styleList_.End(); iter = iter->next_) {
-            delete iter->data_;
-            iter->data_ = nullptr;
-        }
         styleList_.Clear();
     }
     if (sizeList_.Size() > 0) {
@@ -108,9 +141,9 @@ void SpannableString::SetSpannableString(const SpannableString* input)
         SetFontHeight(node_height->data_.height, node_height->data_.start, node_height->data_.end);
         node_height = node_height->next_;
     }
-    ListNode<StyleSpan*>* node_span = input->styleList_.Begin();
+    ListNode<StyleSpan>* node_span = input->styleList_.Begin();
     while (node_span != input->styleList_.End()) {
-        SetTextStyle(node_span->data_->textStyle_, node_span->data_->start_, node_span->data_->end_);
+        SetTextStyle(node_span->data_.textStyle, node_span->data_.start, node_span->data_.end);
         node_span = node_span->next_;
     }
     ListNode<BackgroundColorSpan>* node_backColor = input->backgroundColorList_.Begin();

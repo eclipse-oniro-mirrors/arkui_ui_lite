@@ -736,6 +736,16 @@ uint16_t Text::GetLetterIndexByPosition(const Rect& textRect, const Style& style
 }
 #endif
 
+void Text::SetTextStyleSpan(TextStyle textStyle, uint16_t start, uint16_t end)
+{
+    if (text_ != nullptr && spannableString_ == nullptr) {
+        spannableString_ = new SpannableString();
+    }
+    if (spannableString_ != nullptr) {
+        spannableString_->SetTextStyle(textStyle, start, end);
+    }
+}
+
 void Text::SetAbsoluteSizeSpan(uint16_t start, uint16_t end, uint8_t size)
 {
 #if defined(ENABLE_VECTOR_FONT) && ENABLE_VECTOR_FONT

@@ -26,6 +26,7 @@
 
 namespace OHOS {
 class BaseGfxEngine;
+enum TextStyle : uint8_t;
 enum BlendMode {
     BLEND_MODE,     /* no blending */
     BLEND_SRC,      /* S */
@@ -96,6 +97,7 @@ struct LetterPathDataInfo {
     Rect fontRect;
     const ColorType color;
     const OpacityType opa;
+    TextStyle textStyle;
     float x;
     float y;
     const Style& style;

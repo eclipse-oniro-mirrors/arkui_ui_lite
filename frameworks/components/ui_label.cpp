@@ -191,7 +191,6 @@ void UILabel::SetText(const char* text)
     }
 }
 
-
 void UILabel::SetText(const SpannableString* text)
 {
     InitLabelText();
@@ -201,6 +200,16 @@ void UILabel::SetText(const SpannableString* text)
     }
 }
 
+void UILabel::SetTextStyleSpan(TextStyle textStyle, uint16_t start, uint16_t end)
+{
+    if (labelText_ == nullptr) {
+        return;
+    }
+    labelText_->SetTextStyleSpan(textStyle, start, end);
+    if (labelText_->IsNeedRefresh()) {
+        RefreshLabel();
+    }
+}
 
 void UILabel::SetAbsoluteSizeSpan(uint16_t start, uint16_t end, uint8_t size)
 {
