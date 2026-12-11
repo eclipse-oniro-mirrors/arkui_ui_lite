@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <setjmp.h>
 
+#include "draw/format_convert.h"
 #include "draw/draw_utils.h" // DrawUtils::GetPxSizeByColorMode
 #include "gfx_utils/graphic_log.h"
 #include "gfx_utils/mem_api.h"
@@ -39,6 +40,18 @@ void FreeResource(T**& ptr)
 {
     UIFree(ptr);
     ptr = nullptr;
+}
+
+/* Get the decoded output color mode of a PNG image: ARGB4444 when the image has an alpha
+ * channel (or a tRNS chunk), otherwise RGB565, halving image memory. */
+static ColorMode GetPngColorMode(png_structp png, png_infop info, uint8_t colorType)
+{
+#if ENABLE_IMAGE_RGB565_MODE
+    bool hasAlpha = (colorType & PNG_COLOR_MASK_ALPHA) || png_get_valid(png, info, PNG_INFO_tRNS);
+    return hasAlpha ? ARGB4444 : RGB565;
+#else
+    return ARGB8888;
+#endif
 }
 
 RetCode PngImgDecoder::Open(ImgResDsc& dsc)
@@ -153,7 +166,8 @@ RetCode PngImgDecoder::GetHeader(ImgResDsc& dsc)
     PngSession* session = static_cast<PngSession*>(dsc.session);
     dsc.imgInfo.header.width = png_get_image_width(session->png, session->info);
     dsc.imgInfo.header.height = png_get_image_height(session->png, session->info);
-    dsc.imgInfo.header.colorMode = ARGB8888;
+    dsc.imgInfo.header.colorMode =
+        GetPngColorMode(session->png, session->info, png_get_color_type(session->png, session->info));
 
     return RetCode::OK;
 }
@@ -183,15 +197,34 @@ RetCode PngImgDecoder::UpdateInfo(ImgResDsc& dsc)
     if (png_get_valid(session->png, session->info, PNG_INFO_tRNS)) {
         png_set_tRNS_to_alpha(session->png);
     }
+#if ENABLE_IMAGE_RGB565_MODE
+    /* Keep the libpng row format matched with the target color mode:
+     * ARGB4444 needs RGBA rows, RGB565 needs RGB rows. */
+    ColorMode colorMode = GetPngColorMode(session->png, session->info, colorType);
+    if (colorMode == ARGB4444) {
+        if (!hasAlpha) {
+            png_set_add_alpha(session->png, 0xFF, PNG_FILLER_AFTER); // expand to RGBA row
+        }
+    } else {
+        png_set_strip_alpha(session->png); // drop alpha, RGB row matches RGB565
+    }
+#else
     if (!hasAlpha) {
         png_set_add_alpha(session->png, 0xFF, PNG_FILLER_AFTER);
     }
+#endif
     png_set_interlace_handling(session->png);
     png_read_update_info(session->png, session->info);
 
-    // The BGRA conversion below assumes 8-bit RGBA output; anything else
+    // The row conversion below assumes 8-bit RGB/RGBA output; anything else
     // would read out of the row bounds.
-    if ((png_get_channels(session->png, session->info) != 4) || // 4: RGBA channels
+#if ENABLE_IMAGE_RGB565_MODE
+    // ARGB4444 expects RGBA rows, RGB565 expects RGB rows.
+    uint8_t expectedChannels = (colorMode == ARGB4444) ? 4 : 3; // 4: RGBA channels, 3: RGB channels
+#else
+    uint8_t expectedChannels = 4; // 4: RGBA channels
+#endif
+    if ((png_get_channels(session->png, session->info) != expectedChannels) ||
         (png_get_bit_depth(session->png, session->info) != 8)) { // 8: bits per channel
         GRAPHIC_LOGE("Unsupported png pixel format\n");
         return RetCode::FAIL;
@@ -224,20 +257,31 @@ static void FreePngRowPointers(png_bytep* rowPointer, uint16_t height)
     FreeResource(rowPointer);
 }
 
-// Convert decoded RGBA rows into the BGRA layout of the image cache and
-// release the row buffers afterwards.
-static void ConvertPngRowsToBgra(uint8_t* srcData, png_bytep* rowPointer, uint16_t width, uint16_t height,
-    uint8_t pixelByteSize)
+// Convert decoded rows into the image cache format (BGRA for ARGB8888, packed 16-bit
+// for RGB565/ARGB4444) and release the row buffers afterwards.
+static void ConvertPngRowsToCache(uint8_t* srcData, png_bytep* rowPointer, uint16_t width, uint16_t height,
+    uint8_t pixelByteSize, uint8_t colorMode)
 {
     uint32_t n = 0;
     for (uint16_t y = 0; y < height; y++) {
         png_bytep row = rowPointer[y];
+#if ENABLE_IMAGE_RGB565_MODE
+        if (colorMode == RGB565) {
+            // Row is RGB byte order, convert to packed RGB565
+            RGBConvertToRGB565(row, srcData + n, width);
+        } else {
+            // Row is RGBA byte order, convert to packed ARGB4444
+            RGBAConvertToARGB4444(row, srcData + n, width);
+        }
+        n += static_cast<uint32_t>(width) * pixelByteSize;
+#else
         for (uint16_t x = 0; x < width * pixelByteSize; x += pixelByteSize) {
             srcData[n++] = row[x + 2]; // 2: B channel
             srcData[n++] = row[x + 1]; // 1: G channel
             srcData[n++] = row[x + 0]; // 0: R channel
             srcData[n++] = row[x + 3]; // 3: Alpha channel
         }
+#endif
     }
     FreePngRowPointers(rowPointer, height);
 }
@@ -257,7 +301,7 @@ RetCode PngImgDecoder::ReadToCache(ImgResDsc& dsc)
         return RetCode::FAIL;
     }
 
-    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(ARGB8888) >> 3; // 3: Shift right 3 bits
+    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(dsc.imgInfo.header.colorMode) >> 3; // 3: Shift right 3 bits
     uint16_t width = dsc.imgInfo.header.width;
     uint16_t height = dsc.imgInfo.header.height;
     uint32_t dataSize = height * width * pixelByteSize;
@@ -283,7 +327,7 @@ RetCode PngImgDecoder::ReadToCache(ImgResDsc& dsc)
         DestroyDecoder(dsc);
         return RetCode::FAIL;
     }
-    ConvertPngRowsToBgra(srcData, rowPointer, width, height, pixelByteSize);
+    ConvertPngRowsToCache(srcData, rowPointer, width, height, pixelByteSize, dsc.imgInfo.header.colorMode);
 
     DestroyDecoder(dsc);
     dsc.inCache = true;
