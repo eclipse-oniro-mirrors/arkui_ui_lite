@@ -13,5 +13,4 @@
 
 declare_args() {
   ui_lite_enable_camera_component_config = false
-  ui_lite_enable_point_injection_config = false
 }

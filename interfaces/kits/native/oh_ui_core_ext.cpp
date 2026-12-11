@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#include "oh_ui_core_ext.h"
 #include "oh_ui_capi_internal.h"
+#include "oh_ui_core_ext.h"
 
 #include <components/ui_view.h>
 #include <components/ui_view_group.h>
@@ -57,22 +57,16 @@
 
 #include "securec.h"
 
-/* Point injection is gated by an explicit, release-safe opt-in macro AND the
- * native EventInjector (which only exists under ENABLE_DEBUG). The headers are
- * pulled in only then, so the file compiles cleanly on release configs. */
-#if defined(OH_UI_ENABLE_POINT_INJECTION) && (defined(ENABLE_DEBUG) && ENABLE_DEBUG)
+/* Point injection rides the same single gate as the native dfx layer: the
+ * EventInjector class only exists under ENABLE_DEBUG, so the headers are
+ * pulled in only then and the file compiles cleanly on release configs. */
+#if defined(ENABLE_DEBUG) && ENABLE_DEBUG
 #include "dfx/event_injector.h"
 #include "gfx_utils/input_event_info.h"
 #if ENABLE_WINDOW
 #include "window/window.h"
 #endif
 #endif
-
-/* ===========================================================================
- *  Native type guards. The wrapper never assumes RTTI; every static_cast is
- *  preceded by an explicit UIViewType check so a wrong-type handle is rejected
- *  before any virtual dispatch on the wrong class.
- *  ========================================================================= */
 
 namespace {
 /* Safe UIViewType read (mirrors SafeGetViewType in oh_ui_view_capi.cpp). */
@@ -129,17 +123,7 @@ OHOS::UIBoxProgress::Direction ToBoxDirection(OH_UI_ProgressDirection d)
             return OHOS::UIBoxProgress::Direction::DIR_BOTTOM_TO_TOP;
     }
 }
-} // namespace
-
-/* ===========================================================================
- *  G-01 / G-04  Event listener adapters + composite EVENTS-slot state
- *
- *  The EVENTS slot holds at most one EventListenerState per view. It owns the
- *  touch / long-press / drag adapter objects and ALSO acts as the toggle
- *  OnChangeListener (multi-inheritance), so a single slot serves all four.
- *  Each adapter keeps a borrowed OH_UI_ViewHandle* (the public handle) so
- *  callbacks receive exactly the handle the application registered with.
- *  ========================================================================= */
+}
 
 namespace {
 
@@ -297,7 +281,6 @@ public:
         /* toggle listener is `this`; nothing extra to free. */
     }
 
-    /* --- touch --- */
     OH_UI_ErrCode SetTouch(OH_UI_OnTouchCallback cb)
     {
         if (view_ == nullptr) {
@@ -315,7 +298,8 @@ public:
             return OH_UI_ERR_NO_MEMORY;
         }
         /* Native SetOnTouchListener overwrites the prior pointer (does not
-           delete it), so we swap-and-free to avoid leaking the old adapter. */
+         * delete it), so we swap-and-free to avoid leaking the old adapter.
+         */
         view_->SetOnTouchListener(adapter);
         delete touchAdapter_;
         touchAdapter_ = adapter;
@@ -323,7 +307,6 @@ public:
         return OH_UI_ERR_OK;
     }
 
-    /* --- long press --- */
     OH_UI_ErrCode SetLongPress(OH_UI_OnLongPressCallback cb)
     {
         if (view_ == nullptr) {
@@ -347,7 +330,6 @@ public:
         return OH_UI_ERR_OK;
     }
 
-    /* --- drag --- */
     OH_UI_ErrCode SetDrag(OH_UI_OnDragCallback cb)
     {
         if (view_ == nullptr) {
@@ -386,7 +368,6 @@ public:
         return OH_UI_ERR_OK;
     }
 
-    /* --- click --- */
     OH_UI_ErrCode SetClick(OH_UI_OnClickCallback cb)
     {
         if (view_ == nullptr) {
@@ -404,7 +385,8 @@ public:
             return OH_UI_ERR_NO_MEMORY;
         }
         /* Native SetOnClickListener overwrites the prior pointer (does not
-           delete it), so swap-and-free to avoid leaking the old adapter. */
+         * delete it), so swap-and-free to avoid leaking the old adapter.
+         */
         view_->SetOnClickListener(adapter);
         delete clickAdapter_;
         clickAdapter_ = adapter;
@@ -427,7 +409,6 @@ public:
                             dragAdapter_ != nullptr || clickAdapter_ != nullptr);
     }
 
-    /* --- toggle change (only valid when view is a toggle/checkbox) --- */
     OH_UI_ErrCode SetToggleChange(OH_UI_OnToggleChangeCallback cb)
     {
         if (view_ == nullptr) {
@@ -438,8 +419,9 @@ public:
         }
         toggleCb_ = cb;
         /* Register `this` once; replacing toggleCb_ does not require
-           re-registering (the native pointer stays valid for the view's
-           lifetime because the state outlives the native view). */
+         * re-registering (the native pointer stays valid for the view's
+         * lifetime because the state outlives the native view).
+         */
         static_cast<OHOS::UICheckBox *>(view_)->SetOnChangeListener(cb != nullptr ? this : nullptr);
         return OH_UI_ERR_OK;
     }
@@ -448,7 +430,8 @@ public:
     void SetToggleSuppress(bool s) { toggleSuppress_ = s; }
 
     /* UICheckBox::OnChangeListener: fires on BOTH user click and programmatic
-       SetState; toggleSuppress_ filters out the programmatic case. */
+     * SetState; toggleSuppress_ filters out the programmatic case.
+     */
     bool OnChange(OHOS::UICheckBox::UICheckBoxState state) override
     {
         if (toggleSuppress_) {
@@ -463,11 +446,12 @@ public:
     void BeforeDelete() override
     {
         /* Called by View_Delete BEFORE the native view is destroyed. Drop all
-           native listener references so framework teardown cannot dispatch
-           into a deleted adapter. The adapters themselves are freed in ~this.
-           NOTE: use view_ directly (NOT NativeType(handle_)) — handle->deleting
-           is already true here so GetView would return nullptr and the toggle
-           type check would silently skip clearing the change listener. */
+         * native listener references so framework teardown cannot dispatch
+         * into a deleted adapter. The adapters themselves are freed in ~this.
+         * NOTE: use view_ directly (NOT NativeType(handle_)) — handle->deleting
+         * is already true here so GetView would return nullptr and the toggle
+         * type check would silently skip clearing the change listener.
+         */
         if (view_ != nullptr) {
             view_->SetOnTouchListener(nullptr);
             view_->SetOnLongPressListener(nullptr);
@@ -507,15 +491,14 @@ EventListenerState *EventsState(OH_UI_ViewHandle *handle)
     }
     if (!OHOS::UiCapi::SetState(handle, OHOS::UiCapi::StateSlot::EVENTS, st)) {
         /* Slot already occupied by a non-EventListenerState (should not happen:
-           EVENTS slot is owned by this module) or handle became invalid. */
+         * EVENTS slot is owned by this module) or handle became invalid.
+         */
         delete st;
         return nullptr;
     }
     return st;
 }
-} // namespace
-
-/* --- public G-01 entries --- */
+}
 
 OH_UI_ErrCode OH_UI_View_SetOnTouchListener(OH_UI_ViewHandle *view, OH_UI_OnTouchCallback cb)
 {
@@ -597,8 +580,6 @@ OH_UI_ErrCode OH_UI_View_SetDragParentInstead(OH_UI_ViewHandle *view, boolean dr
     return OH_UI_ERR_OK;
 }
 
-/* --- public G-04 entry --- */
-
 OH_UI_ErrCode OH_UI_Toggle_SetOnChangeListener(OH_UI_ViewHandle *toggle, OH_UI_OnToggleChangeCallback cb)
 {
     if (OHOS::UiCapi::GetView(toggle) == nullptr) {
@@ -623,21 +604,12 @@ OH_UI_ErrCode OH_UI_Toggle_SetOnChangeListener(OH_UI_ViewHandle *toggle, OH_UI_O
     return st->SetToggleChange(cb);
 }
 
-/* ===========================================================================
- *  G-04 helper: programmatic toggle SetState with callback suppression.
- *
- *  Forward-declared by oh_ui_view_capi.cpp (OH_UI_Toggle_SetState routes here
- *  so the listener does NOT fire for programmatic state changes). Declared
- *  with C++ linkage in namespace OHOS::UiCapi; the signature is intentionally
- *  plain (OH_UI_ErrCode out) so the forward declaration in the other TU needs
- *  no shared struct.
- *  ========================================================================= */
 namespace OHOS {
 namespace UiCapi {
 OH_UI_ErrCode SetToggleStateSuppressed(OH_UI_ViewHandle *handle, boolean state);
 void RecordEditTextInputType(OH_UI_ViewHandle *handle, OH_UI_InputType type);
-} // namespace UiCapi
-} // namespace OHOS
+}
+}
 
 OH_UI_ErrCode OHOS::UiCapi::SetToggleStateSuppressed(OH_UI_ViewHandle *handle, boolean state)
 {
@@ -646,7 +618,8 @@ OH_UI_ErrCode OHOS::UiCapi::SetToggleStateSuppressed(OH_UI_ViewHandle *handle, b
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Guard the handle type before the static_cast (the original 6.0 setter did
-       not check, so a wrong-type handle would silently UB). */
+     * not check, so a wrong-type handle would silently UB).
+     */
     if (v->GetViewType() != OHOS::UI_TOGGLE_BUTTON) {
         return OH_UI_ERR_INVALID_PARAM;
     }
@@ -661,11 +634,6 @@ OH_UI_ErrCode OHOS::UiCapi::SetToggleStateSuppressed(OH_UI_ViewHandle *handle, b
     return OH_UI_ERR_OK;
 }
 
-/* ===========================================================================
- *  G-17 helper: record the application-set EditText input type so the getter
- *  can return NUMBER distinctly (native has no NUMBER type on this baseline).
- *  ========================================================================= */
-
 namespace {
 struct EditTextInputRecord {
     OH_UI_InputType type;
@@ -676,7 +644,7 @@ std::unordered_map<OHOS::UIView *, EditTextInputRecord> &EditTextInputMap()
     static std::unordered_map<OHOS::UIView *, EditTextInputRecord> map;
     return map;
 }
-} // namespace
+}
 
 void OHOS::UiCapi::RecordEditTextInputType(OH_UI_ViewHandle *handle, OH_UI_InputType type)
 {
@@ -686,10 +654,6 @@ void OHOS::UiCapi::RecordEditTextInputType(OH_UI_ViewHandle *handle, OH_UI_Input
     }
     EditTextInputMap()[v] = EditTextInputRecord{type, true};
 }
-
-/* ===========================================================================
- *  G-02  Global capabilities
- *  ========================================================================= */
 
 OH_UI_ErrCode OH_UI_GetScreenSize(int32 *width, int32 *height)
 {
@@ -731,8 +695,6 @@ void OH_UI_EnableFPSLog(boolean enable)
     }
 }
 
-/* --- Point injection (G-02) --- */
-
 OH_UI_ErrCode OH_UI_InjectPointEvent(const OH_UI_PointData *points, uint16 count)
 {
     if (points == nullptr || count == 0) {
@@ -745,12 +707,13 @@ OH_UI_ErrCode OH_UI_InjectPointEvent(const OH_UI_PointData *points, uint16 count
             return OH_UI_ERR_INVALID_PARAM;
         }
     }
-#if defined(OH_UI_ENABLE_POINT_INJECTION) && (defined(ENABLE_DEBUG) && ENABLE_DEBUG)
+#if defined(ENABLE_DEBUG) && ENABLE_DEBUG
     /* Dispatch through the real native hit-test path:
-       EventInjector -> PointEventInjector -> InputDevice -> RootView.
-       OH_UI_ENABLE_POINT_INJECTION is the explicit, release-safe opt-in; the
-       native EventInjector class only exists under ENABLE_DEBUG, so both must
-       be on for the body to compile. */
+     * EventInjector -> PointEventInjector -> InputDevice -> RootView.
+     * Same single gate as the native dfx layer: the EventInjector class only
+     * exists under ENABLE_DEBUG, so the body compiles only in debug builds;
+     * release builds fall through to OH_UI_ERR_NOT_SUPPORTED below.
+     */
 #if ENABLE_WINDOW
     OHOS::Window *window = OHOS::RootView::GetInstance()->GetBoundWindow();
     if (window == nullptr) {
@@ -783,10 +746,6 @@ OH_UI_ErrCode OH_UI_InjectPointEvent(const OH_UI_PointData *points, uint16 count
     return OH_UI_ERR_NOT_SUPPORTED;
 #endif
 }
-
-/* ===========================================================================
- *  G-03  Align in parent (one-shot geometry)
- *  ========================================================================= */
 
 static int32 AlignHorizontal(OH_UI_AlignInParent align, int32 parentX, int32 parentW, int32 width)
 {
@@ -836,13 +795,15 @@ OH_UI_ErrCode OH_UI_View_SetAlignInParent(OH_UI_ViewHandle *view, OH_UI_AlignInP
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* RootView has no parent already (rejected above). Guard against the root
-       singleton being passed as @p view by type as well. */
+     * singleton being passed as @p view by type as well.
+     */
     if (NativeType(view) == OHOS::UI_ROOT_VIEW) {
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Compute against the parent's CONTENT rect (excludes parent border/
-       padding), then the view's own width/height. This is a one-shot position
-       set; subsequent parent/child size changes do NOT re-flow. */
+     * padding), then the view's own width/height. This is a one-shot position
+     * set; subsequent parent/child size changes do NOT re-flow.
+     */
     OHOS::Rect content = parent->GetContentRect();
     int32 parentX = content.GetX();
     int32 parentY = content.GetY();
@@ -854,7 +815,8 @@ OH_UI_ErrCode OH_UI_View_SetAlignInParent(OH_UI_ViewHandle *view, OH_UI_AlignInP
     int32 x = AlignHorizontal(align, parentX, parentW, vw);
     int32 y = AlignVertical(align, parentY, parentH, vh);
     /* SetPosition takes int16_t; reject out-of-range to avoid silent
-       truncation (consistent with CircleProgress_SetCenterPosition). */
+     * truncation (consistent with CircleProgress_SetCenterPosition).
+     */
     if (x < INT16_MIN || x > INT16_MAX_VAL || y < INT16_MIN || y > INT16_MAX_VAL) {
         return OH_UI_ERR_INVALID_PARAM;
     }
@@ -862,10 +824,6 @@ OH_UI_ErrCode OH_UI_View_SetAlignInParent(OH_UI_ViewHandle *view, OH_UI_AlignInP
     v->Invalidate();
     return OH_UI_ERR_OK;
 }
-
-/* ===========================================================================
- *  G-05  Progress step / direction
- *  ========================================================================= */
 
 static bool IsProgress(const OH_UI_ViewHandle *h)
 {
@@ -882,9 +840,10 @@ OH_UI_ErrCode OH_UI_Progress_SetStep(OH_UI_ViewHandle *progress, uint32 step)
     OHOS::UIAbstractProgress *p = static_cast<OHOS::UIAbstractProgress *>(v);
     p->SetStep(step);
     /* Immediately re-quantize the current displayed value down to the new
-       step boundary so the visual snaps without waiting for the next
-       SetValue. We read curValue via GetValue (the raw clamped value) and
-       re-issue a quantized SetValue. */
+     * step boundary so the visual snaps without waiting for the next
+     * SetValue. We read curValue via GetValue (the raw clamped value) and
+     * re-issue a quantized SetValue.
+     */
     int32_t cur = p->GetValue();
     int32_t rangeMin = p->GetRangeMin();
     int32_t quantized = cur;
@@ -917,10 +876,6 @@ OH_UI_ErrCode OH_UI_Progress_SetDirection(OH_UI_ViewHandle *progress, OH_UI_Prog
     return OH_UI_ERR_OK;
 }
 
-/* ===========================================================================
- *  G-17  Single-point supplements
- *  ========================================================================= */
-
 OH_UI_ErrCode OH_UI_TimePicker_GetSelected(OH_UI_ViewHandle *timePicker, char *buf, uint32 bufLen, uint32 *outLen)
 {
     OHOS::UIView *v = OHOS::UiCapi::GetView(timePicker);
@@ -939,7 +894,8 @@ OH_UI_ErrCode OH_UI_TimePicker_GetSelected(OH_UI_ViewHandle *timePicker, char *b
     if (buf != nullptr) {
         if (bufLen < need) {
             /* Insufficient: do NOT partially write / NUL-terminate into the
-               caller's buffer (avoid a misleading truncated value). */
+             * caller's buffer (avoid a misleading truncated value).
+             */
             return OH_UI_ERR_INVALID_PARAM;
         }
         if (memcpy_s(buf, bufLen, src, need) != EOK) {
@@ -957,8 +913,9 @@ OH_UI_ErrCode OH_UI_EditText_GetInputType(OH_UI_ViewHandle *editText, OH_UI_Inpu
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Prefer the wrapper-side record so NUMBER reads back as NUMBER
-       (distinguishable from NORMAL). Fall back to the native value when no
-       record exists (e.g. the app never called SetInputType). */
+     * (distinguishable from NORMAL). Fall back to the native value when no
+     * record exists (e.g. the app never called SetInputType).
+     */
     auto &map = EditTextInputMap();
     auto it = map.find(v);
     if (it != map.end() && it->second.set) {
@@ -988,7 +945,8 @@ OH_UI_ErrCode OH_UI_TextureMapper_SetSource(OH_UI_ViewHandle *mapper, const char
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* UITextureMapper : UIImageView, SetSrc is inherited. Create(void) is
-       preserved for compatibility; this supplies the texture post-create. */
+     * preserved for compatibility; this supplies the texture post-create.
+     */
     static_cast<OHOS::UITextureMapper *>(v)->SetSrc(path);
     return OH_UI_ERR_OK;
 }
@@ -1009,29 +967,6 @@ OH_UI_ErrCode OH_UI_View_SetBorderWidth(OH_UI_ViewHandle *view, int32 width)
     return OH_UI_View_SetStyleEx(view, OH_UI_STYLE_BORDER_WIDTH, static_cast<int64>(width));
 }
 
-/* ===========================================================================
- *  G-17  One-shot move / resize animation (ANIMATION slot)
- *
- *  The ANIMATION slot holds at most one OneShotAnimState per view. It owns the
- *  current OHOS::Animator and is itself the AnimatorCallback. Re-triggering
- *  MoveTo/ResizeTo cancels (does NOT complete) any in-flight animator first,
- *  then starts a fresh one — safe because the cancel happens in user call
- *  context, never inside an animation-iteration callback.
- *
- *  Safety contract:
- *   - "delete target before animation ends": View_Delete calls BeforeDelete()
- *     on the state BEFORE the native view is destroyed; BeforeDelete() stops
- *     the animator (suppressing its OnStop so it never touches the soon-dead
- *     view) and deletes it. The state destructor then runs AFTER the native
- *     view is gone and only deletes the animator if BeforeDelete did not
- *     (defensive), using `delete` directly (Animator::~Animator removes itself
- *     from the manager without invoking OnStop — no dead-view access).
- *   - "do not delete self inside the animation callback": OnStop() only snaps
- *     to the final value and marks the animator finished; it never deletes the
- *     animator or the state. The finished animator is freed on the NEXT
- *     MoveTo/ResizeTo call or at view deletion.
- *  ========================================================================= */
-
 namespace {
 class OneShotAnimState : public OHOS::UiCapi::ViewState,
                          public OHOS::AnimatorCallback {
@@ -1041,9 +976,10 @@ public:
     ~OneShotAnimState() override
     {
         /* Defensive: if BeforeDelete did not run (it always does in
-           View_Delete), free the animator without invoking OnStop (the native
-           view is already gone by now). Animator::~Animator only removes
-           itself from the AnimatorManager. */
+         * View_Delete), free the animator without invoking OnStop (the native
+         * view is already gone by now). Animator::~Animator only removes
+         * itself from the AnimatorManager.
+         */
         delete animator_;
         animator_ = nullptr;
     }
@@ -1056,8 +992,9 @@ public:
         }
         view_ = v;
         /* Cancel any in-flight one-shot (move or resize) without firing its
-           completion (suppress OnStop so the view does not jump to the old
-           target). Safe: we are in a user call, not a callback. */
+         * completion (suppress OnStop so the view does not jump to the old
+         * target). Safe: we are in a user call, not a callback.
+         */
         CancelInFlight();
         kind_ = KIND_MOVE;
         endX_ = x;
@@ -1136,13 +1073,15 @@ public:
             ClampAndSetSize(&v, endW_, endH_);
         }
         /* The animator is now finished; leave it in place to be freed on the
-           next Start*() call or at view deletion (see class doc). */
+         * next Start*() call or at view deletion (see class doc).
+         */
     }
 
     void BeforeDelete() override
     {
         /* View is about to be destroyed: cancel + free the animator now, while
-           the view is still alive (so Stop is safe) and suppress OnStop. */
+         * the view is still alive (so Stop is safe) and suppress OnStop.
+         */
         CancelInFlight();
     }
 
@@ -1154,7 +1093,7 @@ private:
     {
         if (animator_ != nullptr) {
             cancelling_ = true;
-            animator_->Stop(); /* may invoke OnStop (suppressed by cancelling_) */
+            animator_->Stop();
             cancelling_ = false;
             delete animator_;
             animator_ = nullptr;
@@ -1203,7 +1142,7 @@ private:
     int32 startH_ = 0;
     int32 endW_ = 0;
     int32 endH_ = 0;
-    bool cancelling_ = false; /* suppresses OnStop during cancel/replacement */
+    bool cancelling_ = false;
 };
 
 OneShotAnimState *AnimState(OH_UI_ViewHandle *handle)
@@ -1226,7 +1165,7 @@ OneShotAnimState *AnimState(OH_UI_ViewHandle *handle)
     }
     return st;
 }
-} // namespace
+}
 
 OH_UI_ErrCode OH_UI_Animator_MoveTo(OH_UI_ViewHandle *view, int32 x, int32 y, uint32 ms)
 {

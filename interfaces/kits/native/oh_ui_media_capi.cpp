@@ -36,15 +36,9 @@
 
 #include "securec.h"
 
-/* ===== Video feature includes ===== */
 #if defined(ENABLE_VIDEO_COMPONENT) && ENABLE_VIDEO_COMPONENT
 #include "components/ui_video.h"
 #endif
-
-/* ===========================================================================
- * G-14: Video
- * ===========================================================================
- */
 
 #if defined(ENABLE_VIDEO_COMPONENT) && ENABLE_VIDEO_COMPONENT
 
@@ -178,7 +172,7 @@ static OHOS::UIVideo *AsVideo(OH_UI_ViewHandle *video)
     return st != nullptr ? st->Video() : nullptr;
 }
 
-} /* namespace */
+}
 
 OH_UI_ViewHandle *OH_UI_Video_Create(void)
 {
@@ -188,7 +182,7 @@ OH_UI_ViewHandle *OH_UI_Video_Create(void)
     }
     OH_UI_ViewHandle *h = OHOS::UiCapi::AdoptView(v);
     if (h == nullptr) {
-        return nullptr; /* AdoptView freed v on failure */
+        return nullptr;
     }
     auto *state = new (std::nothrow) VideoMediaState(h, v);
     if (state == nullptr) {
@@ -324,7 +318,7 @@ OH_UI_ErrCode OH_UI_Video_SetEventListener(OH_UI_ViewHandle *video, const OH_UI_
     return OH_UI_ERR_OK;
 }
 
-#else /* !ENABLE_VIDEO_COMPONENT */
+#else
 
 OH_UI_ViewHandle *OH_UI_Video_Create(void)
 {
@@ -385,4 +379,4 @@ OH_UI_ErrCode OH_UI_Video_SetEventListener(OH_UI_ViewHandle *video, const OH_UI_
     return OH_UI_ERR_INVALID_PARAM;
 }
 
-#endif /* ENABLE_VIDEO_COMPONENT */
+#endif

@@ -47,7 +47,8 @@ void UIAnalogClock::SetHandImage(HandType type, const UIImageView& img, Point po
     hand->nextAngle_ = 0;
     hand->drawtype_ = DrawType::DRAW_IMAGE;
     /* Native-size path: clear any previously configured target size so the
-       original 1.0 behavior (no scaling) is restored on re-configuration. */
+     * original 1.0 behavior (no scaling) is restored on re-configuration.
+     */
     hand->imgTargetWidth_ = 0;
     hand->imgTargetHeight_ = 0;
 
@@ -315,7 +316,8 @@ void UIAnalogClock::CalculateRedrawArea(const Rect& current, Hand& hand, bool cl
         backwardMap.Translate(trans);
     } else {
         /* Original behavior: place the native-size rect at position_ and
-           rotate around the caller center (kept in the clock space). */
+         * rotate around the caller center (kept in the clock space).
+         */
         int16_t left = hand.position_.x + current.GetLeft();
         int16_t right = left + imgWidth - 1;
         int16_t top = hand.position_.y + current.GetTop();

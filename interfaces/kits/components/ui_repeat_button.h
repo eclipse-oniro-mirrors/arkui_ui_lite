@@ -132,6 +132,17 @@ public:
     bool OnLongPressEvent(const LongPressEvent& event) override;
 
     /**
+     * @fn  bool UIRepeatButton::OnCancelEvent(const CancelEvent& event)
+     *
+     * @brief   The action of cancel event. Stops the repeat ticks, because
+     *          no release event is delivered after a cancel.
+     *
+     * @param [in]  event   cancel event.
+     * @return Returns <b>true</b> if the event is consumed; returns <b>false</b> otherwise.
+     */
+    bool OnCancelEvent(const CancelEvent& event) override;
+
+    /**
      * @fn  void UIRepeatButton::HandleTickEvent()
      *
      * @brief   handle the event of long pressing.

@@ -292,7 +292,10 @@ struct GlyphNode {
     uint16_t fontId;    // GLYPH_FONT_ID
     uint16_t dataFlag;  // GLYPH_DATA_HEAD_FLAG
 #if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
-    TextStyle textStyle; // GLYPH_TEXT_STYLE
+    /* Default to NORMAL so callers that build a GlyphNode on the stack and do
+     * not set a style (svg/measurement paths) are never mistaken for a styled
+     * glyph. Only the spannable/draw path deliberately sets a non-normal style. */
+    TextStyle textStyle = TEXT_STYLE_NORMAL;
 #endif
 };
 

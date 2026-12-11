@@ -71,12 +71,6 @@
 
 #include "securec.h"
 
-/* ===== Cross-TU helpers defined in oh_ui_core_ext.cpp =====
- * These forward declarations let the existing Toggle/EditText setters route
- * through the extension module so the new change-callback suppression
- * (Toggle) and the NUMBER-vs-NORMAL input-type echo (EditText) work without
- * duplicating adapter state. The definitions live in oh_ui_core_ext.cpp
- * (wired into the build by the coordinator). */
 namespace OHOS {
 namespace UiCapi {
 /* G-04: programmatic toggle SetState; suppresses the change callback installed
@@ -85,15 +79,14 @@ OH_UI_ErrCode SetToggleStateSuppressed(OH_UI_ViewHandle *handle, boolean state);
 /* G-17: records the app-set EditText input type so the getter can return
  * NUMBER distinctly from NORMAL (native has no NUMBER on this baseline). */
 void RecordEditTextInputType(OH_UI_ViewHandle *handle, OH_UI_InputType type);
-} // namespace UiCapi
-} // namespace OHOS
-
-/* ===== Opaque type definitions ===== */
+}
+}
 
 /* Kind tag recorded at create time so the wrapper can safely classify a
-   handle without invoking a virtual on a non-UIView (UIDialog inherits
-   HeapBase, not UIView, and is stored via reinterpret_cast; calling
-   GetViewType() on it would be UB). */
+ * handle without invoking a virtual on a non-UIView (UIDialog inherits
+ * HeapBase, not UIView, and is stored via reinterpret_cast; calling
+ * GetViewType() on it would be UB).
+ */
 enum OH_UI_HandleKind : uint8_t {
     OH_UI_KIND_NONE = 0,
     OH_UI_KIND_VIEW = 1,
@@ -115,25 +108,12 @@ enum class CapiViewType : uint8_t {
 struct OH_UI_ViewHandle {
     OHOS::UIView *view = nullptr;
     bool ownsView = false;
-    /* Stable copy of the view id set via OH_UI_View_SetViewId.
-       The native UIView::SetViewId only stores the pointer, so the wrapper
-       must own the buffer for the view's lifetime. Freed in OH_UI_View_Delete. */
     char *viewId = nullptr;
-    /* Kind tag (see OH_UI_HandleKind). Default VIEW; Dialog_Create overrides.
-       Default member initializers also guarantee stack temporaries created
-       by adapter callbacks are zero-initialized (no garbage viewId). */
     uint8_t kind = OH_UI_KIND_VIEW;
     CapiViewType capiViewType = CapiViewType::NONE;
     OHOS::DirectionType flexDirection = OHOS::LAYOUT_HOR;
-    /* Owned deep copy of picker item strings (gap #5 fix): SetValues borrows
-       the caller array and Refresh re-reads it, so the wrapper must own the
-       strings+array for the picker's lifetime. Null for non-picker views. */
     char **ownedPickerItems = nullptr;
     uint32_t ownedPickerItemCount = 0;
-    /* Owned stable copies of sibling IDs used in AlignToSibling/LayoutToSibling.
-       When CONFIG_DYNAMIC_LAYOUT==1, native AddRelativeInfo stores the raw
-       pointer for later re-layout; the wrapper must own these strings for the
-       view's lifetime. Freed in OH_UI_View_Delete. */
     char **ownedSiblingIds = nullptr;
     uint32_t ownedSiblingIdCount = 0;
     bool deleting = false;
@@ -179,8 +159,8 @@ bool SetState(OH_UI_ViewHandle *handle, StateSlot slot, ViewState *state)
     return true;
 }
 
-} // namespace UiCapi
-} // namespace OHOS
+}
+}
 
 struct OH_UI_Paint {
     OHOS::Paint paint;
@@ -193,8 +173,6 @@ struct OH_UI_Animator {
     OH_UI_AnimatorStopCallback stopCallback;
     bool ownsAnimator;
 };
-
-/* ===== Internal callback adapter classes ===== */
 
 namespace {
 
@@ -229,8 +207,9 @@ public:
     {
         if (cb_ && animHandle_) {
             /* Zero-init via {} so viewId/kind/ownedPickerItems are not garbage
-               (default member initializers make this safe even if a callback
-               later calls SetViewId/Delete on this temporary). */
+             * (default member initializers make this safe even if a callback
+             * later calls SetViewId/Delete on this temporary).
+             */
             OH_UI_ViewHandle viewHandle = {};
             viewHandle.view = view;
             viewHandle.ownsView = false;
@@ -480,10 +459,11 @@ bool IsDialog(const OH_UI_ViewHandle *handle)
 }
 
 /* RootView key listener: bridges RootView::OnKeyActListener to the C callback.
-   RootView::SetOnKeyActListener BORROWS the pointer and does NOT delete it on
-   Clear/replace, so we keep a single process-lifetime adapter and just swap
-   the snapshotted callback. This avoids leaking a new adapter on every Set
-   and avoids use-after-free on Clear (the root never owns/deletes it). */
+ * RootView::SetOnKeyActListener BORROWS the pointer and does NOT delete it on
+ * Clear/replace, so we keep a single process-lifetime adapter and just swap
+ * the snapshotted callback. This avoids leaking a new adapter on every Set
+ * and avoids use-after-free on Clear (the root never owns/deletes it).
+ */
 class CapiRootKeyEventListener : public OHOS::RootView::OnKeyActListener {
 public:
     CapiRootKeyEventListener() = default;
@@ -496,11 +476,12 @@ public:
     {
         if (cb_) {
             /* The native RootView passes itself as &view. Use the live
-               focused view from FocusManager when available so the callback
-               receives the actual key target, not the root. Fall back to the
-               root view when no view has focus. The handle is a stack
-               temporary — callers must NOT call OH_UI_View_Delete or
-               SetViewId on it (would corrupt memory). */
+             * focused view from FocusManager when available so the callback
+             * receives the actual key target, not the root. Fall back to the
+             * root view when no view has focus. The handle is a stack
+             * temporary — callers must NOT call OH_UI_View_Delete or
+             * SetViewId on it (would corrupt memory).
+             */
             OHOS::UIView *target = nullptr;
             OHOS::FocusManager *fm = OHOS::FocusManager::GetInstance();
             if (fm != nullptr) {
@@ -610,8 +591,9 @@ OH_UI_ErrCode SetWidgetListener(OH_UI_ViewHandle *handle, Callback cb,
 }
 
 /* Stable font-name storage: the native vector font backend borrows the
-   ttfName pointer (fontInfo_[i].ttfName = ttfName). The strings here live
-   for process lifetime so unregister/re-register never dangles. */
+ * ttfName pointer (fontInfo_[i].ttfName = ttfName). The strings here live
+ * for process lifetime so unregister/re-register never dangles.
+ */
 std::unordered_set<std::string> &FontNameRegistry()
 {
     static std::unordered_set<std::string> registry;
@@ -619,8 +601,9 @@ std::unordered_set<std::string> &FontNameRegistry()
 }
 
 /* Sentinel returned by UIFont::RegisterFontInfo / UnregisterFontInfo on
-   failure. Matches UIFontVector::FONT_INVALID_TTF_ID (0xFF) without pulling
-   the freetype-headed ui_font_vector.h into the capi build target. */
+ * failure. Matches UIFontVector::FONT_INVALID_TTF_ID (0xFF) without pulling
+ * the freetype-headed ui_font_vector.h into the capi build target.
+ */
 constexpr uint8_t FONT_INVALID_TTF_ID = 0xFF;
 
 const char *StableFontName(const char *ttfName)
@@ -634,8 +617,9 @@ const char *StableFontName(const char *ttfName)
 }
 
 /* Map OH_UI_StyleKey -> native style enum value. Explicit mapping (not a
-   cast) so future enum drift is caught at compile time and the public
-   values stay stable even if the native enum is reordered. */
+ * cast) so future enum drift is caught at compile time and the public
+ * values stay stable even if the native enum is reordered.
+ */
 bool MapStyleKey(OH_UI_StyleKey key, uint8_t &outNative)
 {
     switch (key) {
@@ -663,9 +647,10 @@ bool MapStyleKey(OH_UI_StyleKey key, uint8_t &outNative)
 }
 
 /* Safe classification: returns the native UIViewType only when the handle
-   actually wraps a UIView (kind == VIEW). Returns UI_NUMBER_MAX for dialog
-   or invalid handles so callers can reject wrong-type without invoking a
-   virtual on a non-UIView (UIDialog is HeapBase-derived). */
+ * actually wraps a UIView (kind == VIEW). Returns UI_NUMBER_MAX for dialog
+ * or invalid handles so callers can reject wrong-type without invoking a
+ * virtual on a non-UIView (UIDialog is HeapBase-derived).
+ */
 OHOS::UIViewType SafeGetViewType(const OH_UI_ViewHandle *h)
 {
     if (OHOS::UiCapi::GetView(h) == nullptr) {
@@ -675,15 +660,14 @@ OHOS::UIViewType SafeGetViewType(const OH_UI_ViewHandle *h)
 }
 
 /* True if the handle wraps a progress widget (box or circle). Both inherit
-   UIAbstractProgress; used to guard generic OH_UI_Progress_* setters so a
-   wrong-type handle is rejected before the static_cast to UIAbstractProgress. */
+ * UIAbstractProgress; used to guard generic OH_UI_Progress_* setters so a
+ * wrong-type handle is rejected before the static_cast to UIAbstractProgress.
+ */
 bool IsProgressHandle(const OH_UI_ViewHandle *h)
 {
     OHOS::UIViewType t = SafeGetViewType(h);
     return t == OHOS::UI_BOX_PROGRESS || t == OHOS::UI_CIRCLE_PROGRESS;
 }
-
-/* ===== Helper: enum mapping functions ===== */
 
 uint8_t ToInternalLineBreakMode(OH_UI_LineBreakMode mode)
 {
@@ -742,10 +726,11 @@ OHOS::UITextLanguageDirect ToInternalTextDirect(OH_UI_TextDirect direct)
 OHOS::UIImageView::ImageResizeMode ToInternalResizeMode(OH_UI_ImageResizeMode mode)
 {
     /* Native UIImageView::ImageResizeMode order: NONE=0, COVER=1, CONTAIN=2,
-       FILL=3, CENTER=4, SCALE_DOWN=5. The public D enum keeps 0..3 stable
-       (6.0) and appends NONE/FILL/SCALE_DOWN at 4..6 (7.0); map explicitly so
-       the appended values are never confused with the 6.0 ones. STRETCH(3)
-       maps to native FILL (unchanged 6.0 behavior). */
+     * FILL=3, CENTER=4, SCALE_DOWN=5. The public D enum keeps 0..3 stable
+     * (6.0) and appends NONE/FILL/SCALE_DOWN at 4..6 (7.0); map explicitly so
+     * the appended values are never confused with the 6.0 ones. STRETCH(3)
+     * maps to native FILL (unchanged 6.0 behavior).
+     */
     switch (mode) {
         case OH_UI_IMAGE_RESIZE_MODE_CONTAIN:
             return OHOS::UIImageView::ImageResizeMode::CONTAIN;
@@ -866,9 +851,7 @@ OHOS::UISwipeView::AlignMode ToInternalSwipeAlignMode(OH_UI_SwipeAlignMode mode)
     }
 }
 
-} // anonymous namespace
-
-/* ===== View base operations ===== */
+}
 
 #ifdef __cplusplus
 namespace {
@@ -1034,7 +1017,7 @@ uint32_t BitmapPixelBytes(OH_UI_PixelFormat format)
             return 0;
     }
 }
-} // namespace
+}
 
 extern "C" {
 #endif
@@ -1213,8 +1196,6 @@ OH_UI_ErrCode OH_UI_View_SetPadding(OH_UI_ViewHandle *view, int32 left, int32 to
     return OH_UI_ERR_OK;
 }
 
-/* ===== Root view operations ===== */
-
 OH_UI_ViewHandle *OH_UI_RootView_GetInstance(void)
 {
     OHOS::RootView *root = OHOS::RootView::GetInstance();
@@ -1239,8 +1220,6 @@ OH_UI_ErrCode OH_UI_RootView_Invalidate(void)
     root->Invalidate();
     return OH_UI_ERR_OK;
 }
-
-/* ===== Label operations ===== */
 
 OH_UI_ViewHandle *OH_UI_Label_Create(void)
 {
@@ -1380,8 +1359,6 @@ OH_UI_ErrCode OH_UI_Label_SetRollSpeed(OH_UI_ViewHandle *label, uint16 speed)
     static_cast<OHOS::UILabel *>(label->view)->SetRollSpeed(speed);
     return OH_UI_ERR_OK;
 }
-
-/* ===== Button operations ===== */
 
 OH_UI_ViewHandle *OH_UI_Button_Create(void)
 {
@@ -1705,8 +1682,6 @@ OH_UI_ErrCode OH_UI_ArcLabel_SetRollCount(OH_UI_ViewHandle *handle, uint16 count
     return OH_UI_ERR_OK;
 }
 
-/* ===== Image operations ===== */
-
 OH_UI_ViewHandle *OH_UI_Image_Create(void)
 {
     return CreateAdaptedView<CapiImage>(CapiViewType::IMAGE);
@@ -1857,8 +1832,6 @@ OH_UI_ErrCode OH_UI_Image_SetAutoEnable(OH_UI_ViewHandle *image, boolean autoEna
     return OH_UI_ERR_OK;
 }
 
-/* ===== TextureMapper operations ===== */
-
 OH_UI_ViewHandle *OH_UI_TextureMapper_Create(void)
 {
     OHOS::UITextureMapper *mapper = new (std::nothrow) OHOS::UITextureMapper();
@@ -1974,8 +1947,6 @@ OH_UI_ErrCode OH_UI_TextureMapper_Reset(OH_UI_ViewHandle *mapper)
     return OH_UI_ERR_OK;
 }
 
-/* ===== FlexLayout operations ===== */
-
 OH_UI_ViewHandle *OH_UI_FlexLayout_Create(void)
 {
     OHOS::FlexLayout *layout = new (std::nothrow) OHOS::FlexLayout();
@@ -2087,8 +2058,6 @@ OH_UI_ErrCode OH_UI_FlexLayout_SetFlexWrap(OH_UI_ViewHandle *layout, OH_UI_FlexW
     return OH_UI_ERR_OK;
 }
 
-/* ===== GridLayout operations ===== */
-
 OH_UI_ViewHandle *OH_UI_GridLayout_Create(void)
 {
     OHOS::GridLayout *layout = new (std::nothrow) OHOS::GridLayout();
@@ -2124,8 +2093,6 @@ OH_UI_ErrCode OH_UI_GridLayout_SetCols(OH_UI_ViewHandle *layout, int32 cols)
     return OH_UI_ERR_OK;
 }
 
-/* ===== Canvas operations ===== */
-
 OH_UI_ViewHandle *OH_UI_Canvas_Create(void)
 {
     OHOS::UICanvas *canvas = new (std::nothrow) OHOS::UICanvas();
@@ -2141,8 +2108,6 @@ OH_UI_ViewHandle *OH_UI_Canvas_Create(void)
     handle->ownsView = true;
     return handle;
 }
-
-/* ===== Paint operations ===== */
 
 OH_UI_Paint *OH_UI_Paint_Create(void)
 {
@@ -2259,8 +2224,6 @@ OH_UI_ErrCode OH_UI_Paint_SetOpacity(OH_UI_Paint *paint, uint8 opacity)
     return OH_UI_ERR_OK;
 }
 
-/* ===== Canvas draw operations ===== */
-
 OH_UI_ErrCode OH_UI_Canvas_DrawLine(OH_UI_ViewHandle *canvas, OH_UI_Paint *paint,
     int32 x1, int32 y1, int32 x2, int32 y2)
 {
@@ -2329,10 +2292,15 @@ OH_UI_ErrCode OH_UI_Canvas_DrawCurve(OH_UI_ViewHandle *canvas, OH_UI_Paint *pain
     if (SafeGetViewType(canvas) != OHOS::UI_CANVAS || paint == nullptr) {
         return OH_UI_ERR_INVALID_PARAM;
     }
+    /* Use the 5-argument overload so (x1,y1) is the curve start point. The
+     * 4-argument overload would reuse the canvas' current path position
+     * instead, silently dropping the caller's first point.
+     */
+    OHOS::Point startPt { static_cast<int16_t>(x1), static_cast<int16_t>(y1) };
     OHOS::Point ctrl1 { static_cast<int16_t>(x2), static_cast<int16_t>(y2) };
     OHOS::Point ctrl2 { static_cast<int16_t>(x3), static_cast<int16_t>(y3) };
     OHOS::Point endPt { static_cast<int16_t>(x4), static_cast<int16_t>(y4) };
-    static_cast<OHOS::UICanvas *>(canvas->view)->DrawCurve(ctrl1, ctrl2, endPt, paint->paint);
+    static_cast<OHOS::UICanvas *>(canvas->view)->DrawCurve(startPt, ctrl1, ctrl2, endPt, paint->paint);
     return OH_UI_ERR_OK;
 }
 
@@ -2343,7 +2311,7 @@ OH_UI_ErrCode OH_UI_Canvas_DrawLabel(OH_UI_ViewHandle *canvas, OH_UI_Paint *pain
         return OH_UI_ERR_INVALID_PARAM;
     }
     OHOS::Point start { static_cast<int16_t>(x), static_cast<int16_t>(y) };
-    OHOS::UICanvas::FontStyle fontStyle;
+    OHOS::UICanvas::FontStyle fontStyle = {};
     static_cast<OHOS::UICanvas *>(canvas->view)->DrawLabel(
         start, text, 0, fontStyle, paint->paint);
     return OH_UI_ERR_OK;
@@ -2356,7 +2324,7 @@ OH_UI_ErrCode OH_UI_Canvas_DrawLabelWithWidth(OH_UI_ViewHandle *canvas, OH_UI_Pa
         return OH_UI_ERR_INVALID_PARAM;
     }
     OHOS::Point start { static_cast<int16_t>(x), static_cast<int16_t>(y) };
-    OHOS::UICanvas::FontStyle fontStyle;
+    OHOS::UICanvas::FontStyle fontStyle = {};
     static_cast<OHOS::UICanvas *>(canvas->view)->DrawLabel(
         start, text, static_cast<uint16_t>(maxWidth), fontStyle, paint->paint);
     return OH_UI_ERR_OK;
@@ -2365,15 +2333,22 @@ OH_UI_ErrCode OH_UI_Canvas_DrawLabelWithWidth(OH_UI_ViewHandle *canvas, OH_UI_Pa
 OH_UI_ErrCode OH_UI_Canvas_DrawImage(OH_UI_ViewHandle *canvas, OH_UI_Paint *paint,
     const char *path, int32 x, int32 y)
 {
-    (void)canvas;
-    (void)paint;
-    (void)path;
+    if (SafeGetViewType(canvas) != OHOS::UI_CANVAS || paint == nullptr || path == nullptr) {
+        return OH_UI_ERR_INVALID_PARAM;
+    }
+#if defined(GRAPHIC_ENABLE_DRAW_IMAGE_FLAG) && GRAPHIC_ENABLE_DRAW_IMAGE_FLAG
+    /* UICanvas::DrawImage only pushes a draw command when the paint style
+     * carries FILL_STYLE; a stroke-only paint is a silent no-op there.
+     */
+    OHOS::Point start { static_cast<int16_t>(x), static_cast<int16_t>(y) };
+    static_cast<OHOS::UICanvas *>(canvas->view)->DrawImage(start, path, paint->paint);
+    return OH_UI_ERR_OK;
+#else
     (void)x;
     (void)y;
     return OH_UI_ERR_NOT_SUPPORTED;
+#endif
 }
-
-/* ===== Canvas path operations ===== */
 
 OH_UI_ErrCode OH_UI_Canvas_BeginPath(OH_UI_ViewHandle *canvas)
 {
@@ -2460,7 +2435,7 @@ OH_UI_ErrCode OH_UI_Canvas_Save(OH_UI_ViewHandle *canvas)
     if (SafeGetViewType(canvas) != OHOS::UI_CANVAS) {
         return OH_UI_ERR_INVALID_PARAM;
     }
-    OHOS::Paint dummyPaint;
+    OHOS::Paint dummyPaint = {};
     static_cast<OHOS::UICanvas *>(canvas->view)->Save(dummyPaint);
     return OH_UI_ERR_OK;
 }
@@ -2480,13 +2455,11 @@ OH_UI_ErrCode OH_UI_Canvas_MeasureText(OH_UI_ViewHandle *canvas, OH_UI_Paint *pa
     if (SafeGetViewType(canvas) != OHOS::UI_CANVAS || paint == nullptr || text == nullptr || width == nullptr) {
         return OH_UI_ERR_INVALID_PARAM;
     }
-    OHOS::UICanvas::FontStyle fontStyle;
+    OHOS::UICanvas::FontStyle fontStyle = {};
     OHOS::Point result = static_cast<OHOS::UICanvas *>(canvas->view)->MeasureText(text, fontStyle);
     *width = static_cast<float>(result.x);
     return OH_UI_ERR_OK;
 }
-
-/* ===== Animator operations ===== */
 
 OH_UI_Animator *OH_UI_Animator_Create(void)
 {
@@ -2687,8 +2660,6 @@ OH_UI_ErrCode OH_UI_Animator_SetFrameCallback(OH_UI_Animator *animator, OH_UI_An
     return OH_UI_ERR_OK;
 }
 
-/* ===== Picker operations ===== */
-
 OH_UI_ViewHandle *OH_UI_Picker_Create(void)
 {
     OHOS::UIPicker *picker = new (std::nothrow) OHOS::UIPicker();
@@ -2696,7 +2667,8 @@ OH_UI_ViewHandle *OH_UI_Picker_Create(void)
         return nullptr;
     }
     /* Default non-zero item height so the wheel is non-blank even before the
-       app calls SetItemHeight. Native default itemsHeight_ is 0 -> blank. */
+     * app calls SetItemHeight. Native default itemsHeight_ is 0 -> blank.
+     */
     picker->SetItemHeight(DEFAULT_PICKER_ITEM_HEIGHT);
     OH_UI_ViewHandle *handle = new (std::nothrow) OH_UI_ViewHandle();
     if (handle == nullptr) {
@@ -2739,12 +2711,14 @@ OH_UI_ErrCode OH_UI_Picker_SetItems(OH_UI_ViewHandle *picker, const char *items[
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Deep-copy the caller's array + strings. Native UIPicker::SetValues
-       BORROWS the array (rangeValue_ = value) and Refresh re-reads it on
-       every SetItemHeight/layout pass. Without an owned copy, a later
-       SetItemHeight after the caller freed/overwrote the buffer would read
-       freed memory. The wrapper owns the copy for the picker's lifetime. */
+     * BORROWS the array (rangeValue_ = value) and Refresh re-reads it on
+     * every SetItemHeight/layout pass. Without an owned copy, a later
+     * SetItemHeight after the caller freed/overwrote the buffer would read
+     * freed memory. The wrapper owns the copy for the picker's lifetime.
+     */
     /* Value-init () so all slots are nullptr; on early failure we only free
-       slots [0..allocatedCount) without reading uninitialized memory. */
+     * slots [0..allocatedCount) without reading uninitialized memory.
+     */
     char **owned = new (std::nothrow) char *[count]();
     if (owned == nullptr) {
         return OH_UI_ERR_NO_MEMORY;
@@ -2759,12 +2733,13 @@ OH_UI_ErrCode OH_UI_Picker_SetItems(OH_UI_ViewHandle *picker, const char *items[
         return err;
     }
     /* Call native SetValues. CRITICAL: native UIPicker::SetValues stores
-       rangeValue_ = value BEFORE calling Refresh, so even if Refresh fails
-       (returns false) the picker STILL references our new array. Freeing it
-       would cause UAF on a later SetItemHeight/Refresh. Therefore we ALWAYS
-       transfer ownership of the new array to the handle and free the OLD
-       array (which the picker no longer references after SetValues stored
-       the new pointer), regardless of success or failure. */
+     * rangeValue_ = value BEFORE calling Refresh, so even if Refresh fails
+     * (returns false) the picker STILL references our new array. Freeing it
+     * would cause UAF on a later SetItemHeight/Refresh. Therefore we ALWAYS
+     * transfer ownership of the new array to the handle and free the OLD
+     * array (which the picker no longer references after SetValues stored
+     * the new pointer), regardless of success or failure.
+     */
     static_cast<OHOS::UIPicker *>(picker->view)->SetValues(
         const_cast<const char **>(owned), static_cast<uint16_t>(count));
     /* Free the OLD owned array (picker no longer references it). */
@@ -2813,8 +2788,14 @@ OH_UI_ErrCode OH_UI_Picker_SetTextColor(OH_UI_ViewHandle *picker, uint32 color)
     if (picker == nullptr || picker->view == nullptr || SafeGetViewType(picker) != OHOS::UI_PICKER) {
         return OH_UI_ERR_INVALID_PARAM;
     }
-    static_cast<OHOS::UIPicker *>(picker->view)->SetTextColor(
-        UintToColorType(0), UintToColorType(color));
+    auto *nativePicker = static_cast<OHOS::UIPicker *>(picker->view);
+    /* Native SetTextColor(background, highlight) sets BOTH channels at once.
+     * Passing 0 for the other channel would blank it out (0 == transparent),
+     * so read the current value of the untouched channel and preserve it.
+     * This API maps to the highlight (selected) text color.
+     */
+    nativePicker->SetTextColor(nativePicker->GetBackgroundTextColor(),
+                               UintToColorType(color));
     return OH_UI_ERR_OK;
 }
 
@@ -2823,8 +2804,13 @@ OH_UI_ErrCode OH_UI_Picker_SetBackgroundColor(OH_UI_ViewHandle *picker, uint32 c
     if (picker == nullptr || picker->view == nullptr || SafeGetViewType(picker) != OHOS::UI_PICKER) {
         return OH_UI_ERR_INVALID_PARAM;
     }
-    static_cast<OHOS::UIPicker *>(picker->view)->SetTextColor(
-        UintToColorType(color), UintToColorType(0));
+    auto *nativePicker = static_cast<OHOS::UIPicker *>(picker->view);
+    /* Native SetTextColor(background, highlight) sets BOTH channels at once.
+     * Preserve the highlight (selected) text color so this call (background /
+     * unselected text color) does not blank out the selected row.
+     */
+    nativePicker->SetTextColor(UintToColorType(color),
+                               nativePicker->GetHighlightTextColor());
     return OH_UI_ERR_OK;
 }
 
@@ -2869,8 +2855,9 @@ OH_UI_ErrCode OH_UI_Picker_SetItemHeight(OH_UI_ViewHandle *picker, int32 height)
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Reject non-positive AND out-of-int16-range: native SetItemHeight takes
-       int16_t, so 65536 would silently truncate to 0 and look like a no-op.
-       Validate 1..INT16_MAX before the cast. */
+     * int16_t, so 65536 would silently truncate to 0 and look like a no-op.
+     * Validate 1..INT16_MAX before the cast.
+     */
     if (height <= 0 || height > INT16_MAX) {
         return OH_UI_ERR_INVALID_PARAM;
     }
@@ -2931,8 +2918,6 @@ OH_UI_ErrCode OH_UI_Picker_ClearValues(OH_UI_ViewHandle *picker)
     static_cast<OHOS::UIPicker *>(picker->view)->ClearValues();
     return OH_UI_ERR_OK;
 }
-
-/* ===== Slider operations ===== */
 
 OH_UI_ViewHandle *OH_UI_Slider_Create(void)
 {
@@ -3068,8 +3053,6 @@ OH_UI_ErrCode OH_UI_Slider_SetOnReleaseCallback(OH_UI_ViewHandle *slider, OH_UI_
     return OH_UI_ERR_OK;
 }
 
-/* ===== EditText operations ===== */
-
 OH_UI_ViewHandle *OH_UI_EditText_Create(void)
 {
     OHOS::UIEditText *edit = new (std::nothrow) OHOS::UIEditText();
@@ -3124,9 +3107,10 @@ OH_UI_ErrCode OH_UI_EditText_SetInputType(OH_UI_ViewHandle *editText, OH_UI_Inpu
     }
     static_cast<OHOS::UIEditText *>(editText->view)->SetInputType(ToInternalInputType(inputType));
     /* Record the app-set type so the getter (OH_UI_EditText_GetInputType in
-       oh_ui_core_ext.cpp) can return NUMBER distinctly from NORMAL. The native
-       framework only models TEXT/PASSWORD, so NUMBER maps to TEXT_TYPE at
-       runtime; the wrapper-side record preserves the enumerable distinction. */
+     * oh_ui_core_ext.cpp) can return NUMBER distinctly from NORMAL. The native
+     * framework only models TEXT/PASSWORD, so NUMBER maps to TEXT_TYPE at
+     * runtime; the wrapper-side record preserves the enumerable distinction.
+     */
     OHOS::UiCapi::RecordEditTextInputType(editText, inputType);
     return OH_UI_ERR_OK;
 }
@@ -3247,8 +3231,6 @@ OH_UI_ErrCode OH_UI_EditText_GetIsFocus(OH_UI_ViewHandle *editText, boolean *foc
     *focus = static_cast<OHOS::UIEditText *>(editText->view)->GetIsFocus();
     return OH_UI_ERR_OK;
 }
-
-/* ===== Dialog operations ===== */
 
 OH_UI_ViewHandle *OH_UI_Dialog_Create(void)
 {
@@ -3423,8 +3405,6 @@ OH_UI_ErrCode OH_UI_Dialog_SetOnCancelListener(OH_UI_ViewHandle *dialog, OH_UI_O
 #endif
 }
 
-/* ===== Checkbox operations ===== */
-
 OH_UI_ViewHandle *OH_UI_Checkbox_Create(void)
 {
     OHOS::UICheckBox *checkbox = new (std::nothrow) OHOS::UICheckBox();
@@ -3490,8 +3470,6 @@ OH_UI_ErrCode OH_UI_Checkbox_SetSelectedStateColor(OH_UI_ViewHandle *checkbox, u
     return OH_UI_ERR_OK;
 }
 
-/* ===== Toggle operations ===== */
-
 OH_UI_ViewHandle *OH_UI_Toggle_Create(void)
 {
     OHOS::UIToggleButton *toggle = new (std::nothrow) OHOS::UIToggleButton();
@@ -3514,9 +3492,10 @@ OH_UI_ErrCode OH_UI_Toggle_SetState(OH_UI_ViewHandle *toggle, boolean state)
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Route through the extension module so any change callback installed via
-       OH_UI_Toggle_SetOnChangeListener is suppressed for this programmatic
-       state change (only user-interaction flips should notify). When no
-       listener was installed, the helper simply calls native SetState. */
+     * OH_UI_Toggle_SetOnChangeListener is suppressed for this programmatic
+     * state change (only user-interaction flips should notify). When no
+     * listener was installed, the helper simply calls native SetState.
+     */
     return OHOS::UiCapi::SetToggleStateSuppressed(toggle, state);
 }
 
@@ -3537,8 +3516,6 @@ OH_UI_ErrCode OH_UI_Toggle_EnableRtl(OH_UI_ViewHandle *toggle, boolean enable)
     static_cast<OHOS::UIToggleButton *>(toggle->view)->EnableRtl(enable);
     return OH_UI_ERR_OK;
 }
-
-/* ===== SwipeView operations ===== */
 
 OH_UI_ViewHandle *OH_UI_SwipeView_Create(void)
 {
@@ -3666,8 +3643,6 @@ OH_UI_ErrCode OH_UI_SwipeView_SetAlignMode(OH_UI_ViewHandle *swipeView, OH_UI_Sw
     return OH_UI_ERR_OK;
 }
 
-/* ===== ScrollView operations ===== */
-
 OH_UI_ViewHandle *OH_UI_ScrollView_Create(void)
 {
     OHOS::UIScrollView *scroll = new (std::nothrow) OHOS::UIScrollView();
@@ -3738,8 +3713,6 @@ OH_UI_ErrCode OH_UI_ScrollView_GetVerticalScrollState(OH_UI_ViewHandle *scrollVi
     return OH_UI_ERR_OK;
 }
 
-/* ===== SurfaceView operations ===== */
-
 OH_UI_ViewHandle *OH_UI_SurfaceView_Create(void)
 {
 #ifdef ENABLE_WINDOW
@@ -3774,15 +3747,14 @@ void *OH_UI_SurfaceView_GetSurface(OH_UI_ViewHandle *surfaceView)
 #endif
 }
 
-/* ===== Sibling relative positioning (gap #1) ===== */
-
 OH_UI_ErrCode OH_UI_View_SetViewId(OH_UI_ViewHandle *view, const char *id)
 {
     if (OHOS::UiCapi::GetView(view) == nullptr || view->temporary) {
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Replace any prior stable copy. Free after switching the native pointer
-       so the native view never holds a freed buffer. */
+     * so the native view never holds a freed buffer.
+     */
     char *newId = nullptr;
     if (id != nullptr) {
         size_t len = std::strlen(id);
@@ -3805,8 +3777,9 @@ OH_UI_ErrCode OH_UI_View_SetViewId(OH_UI_ViewHandle *view, const char *id)
 }
 
 /* Store a stable copy of siblingId in the handle so CONFIG_DYNAMIC_LAYOUT's
-   AddRelativeInfo (which borrows the raw pointer) does not dangle when the
-   caller frees its buffer. Returns the stable pointer or nullptr on OOM. */
+ * AddRelativeInfo (which borrows the raw pointer) does not dangle when the
+ * caller frees its buffer. Returns the stable pointer or nullptr on OOM.
+ */
 static const char *StashSiblingId(OH_UI_ViewHandle *view, const char *siblingId)
 {
     if (view == nullptr || siblingId == nullptr) {
@@ -3845,14 +3818,16 @@ OH_UI_ErrCode OH_UI_View_AlignToSibling(OH_UI_ViewHandle *view, OH_UI_SiblingAli
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Validate offset fits int16_t: native API takes int16_t, so values
-       outside [-32768, 32767] would silently truncate. */
+     * outside [-32768, 32767] would silently truncate.
+     */
     if (offset < INT16_MIN || offset > INT16_MAX) {
         return OH_UI_ERR_INVALID_PARAM;
     }
     OHOS::UIView *v = view->view;
     /* Pre-checks: must have a parent and the sibling must exist in it.
-       Native AlignXToSibling silently no-ops when parent/sibling is missing;
-       the C wrapper must surface that as an error, not a silent OK. */
+     * Native AlignXToSibling silently no-ops when parent/sibling is missing;
+     * the C wrapper must surface that as an error, not a silent OK.
+     */
     OHOS::UIView *parent = v->GetParent();
     if (parent == nullptr) {
         return OH_UI_ERR_INVALID_PARAM;
@@ -3862,13 +3837,15 @@ OH_UI_ErrCode OH_UI_View_AlignToSibling(OH_UI_ViewHandle *view, OH_UI_SiblingAli
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* GetChildById searches recursively into grandchildren; require the
-       found sibling to be a DIRECT child of the same parent (true sibling),
-       not a niece/nephew. Also reject self-match. */
+     * found sibling to be a DIRECT child of the same parent (true sibling),
+     * not a niece/nephew. Also reject self-match.
+     */
     if (sib == v || sib->GetParent() != parent) {
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Stash a stable copy so CONFIG_DYNAMIC_LAYOUT's AddRelativeInfo
-       (which borrows the raw pointer) does not dangle. */
+     * (which borrows the raw pointer) does not dangle.
+     */
     const char *stableId = StashSiblingId(view, siblingId);
     if (stableId == nullptr) {
         return OH_UI_ERR_NO_MEMORY;
@@ -3944,8 +3921,6 @@ OH_UI_ErrCode OH_UI_View_LayoutToSibling(OH_UI_ViewHandle *view, OH_UI_SiblingLa
     return OH_UI_ERR_OK;
 }
 
-/* ===== Component-level invalidate (gap #3) ===== */
-
 OH_UI_ErrCode OH_UI_View_Invalidate(OH_UI_ViewHandle *view)
 {
     if (view == nullptr || view->view == nullptr || view->kind != OH_UI_KIND_VIEW) {
@@ -3968,15 +3943,16 @@ OH_UI_ErrCode OH_UI_View_InvalidateRect(OH_UI_ViewHandle *view, int32 x, int32 y
         return OH_UI_ERR_OK;
     }
     /* Transformed views (self or any ancestor has an active transform):
-       GetOrigRect returns the pre-transform AABB and the local->root
-       translation would map to the wrong screen pixels. Rather than silently
-       repaint the wrong area, return NOT_SUPPORTED and document that callers
-       should use OH_UI_View_Invalidate() for transformed subtrees.
-       Use IsTransInvalid() (returns false when an active TransformMap
-       exists) instead of checking only UI_TEXTURE_MAPPER type, because
-       plain UIView::Rotate/Scale/Shear also create transforms without
-       changing the view type. Walk the parent chain to catch ancestor
-       transforms too. */
+     * GetOrigRect returns the pre-transform AABB and the local->root
+     * translation would map to the wrong screen pixels. Rather than silently
+     * repaint the wrong area, return NOT_SUPPORTED and document that callers
+     * should use OH_UI_View_Invalidate() for transformed subtrees.
+     * Use IsTransInvalid() (returns false when an active TransformMap
+     * exists) instead of checking only UI_TEXTURE_MAPPER type, because
+     * plain UIView::Rotate/Scale/Shear also create transforms without
+     * changing the view type. Walk the parent chain to catch ancestor
+     * transforms too.
+     */
     OHOS::UIView *v = view->view;
     if (!v->IsTransInvalid()) {
         return OH_UI_ERR_NOT_SUPPORTED;
@@ -3987,9 +3963,10 @@ OH_UI_ErrCode OH_UI_View_InvalidateRect(OH_UI_ViewHandle *view, int32 x, int32 y
         }
     }
     /* GetOrigRect() returns the view's rect in ROOT coordinates, including
-       ancestor offsets + padding + border (but NOT transforms, rejected
-       above). Use int64 intermediates so int32 inputs near INT32_MAX cannot
-       overflow when adding orig+x or left+w-1. */
+     * ancestor offsets + padding + border (but NOT transforms, rejected
+     * above). Use int64 intermediates so int32 inputs near INT32_MAX cannot
+     * overflow when adding orig+x or left+w-1.
+     */
     OHOS::Rect orig = v->GetOrigRect();
     int64_t left = static_cast<int64_t>(orig.GetLeft()) + static_cast<int64_t>(x);
     int64_t top = static_cast<int64_t>(orig.GetTop()) + static_cast<int64_t>(y);
@@ -4018,14 +3995,13 @@ OH_UI_ErrCode OH_UI_View_InvalidateRect(OH_UI_ViewHandle *view, int32 x, int32 y
         return OH_UI_ERR_OK;
     }
     /* Narrowing to int16_t is safe: orig is int16_t-derived and we clamped
-       into [orig.left..orig.right]; native Rect uses int16_t. */
+     * into [orig.left..orig.right]; native Rect uses int16_t.
+     */
     OHOS::Rect rootRect(static_cast<int16_t>(left), static_cast<int16_t>(top),
                         static_cast<int16_t>(right), static_cast<int16_t>(bottom));
     v->InvalidateRect(rootRect);
     return OH_UI_ERR_OK;
 }
-
-/* ===== Generic style setter (gap #6 base) ===== */
 
 OH_UI_ErrCode OH_UI_View_SetStyleEx(OH_UI_ViewHandle *view, OH_UI_StyleKey key, int64 value)
 {
@@ -4038,13 +4014,12 @@ OH_UI_ErrCode OH_UI_View_SetStyleEx(OH_UI_ViewHandle *view, OH_UI_StyleKey key, 
     }
     view->view->SetStyle(nativeKey, value);
     /* Base UIView::SetStyle does not refresh; trigger a repaint so style
-       changes (color/radius) are visible. Text views override SetStyle to
-       re-measure, this Invalidate is a no-op extra for them. */
+     * changes (color/radius) are visible. Text views override SetStyle to
+     * re-measure, this Invalidate is a no-op extra for them.
+     */
     view->view->Invalidate();
     return OH_UI_ERR_OK;
 }
-
-/* ===== Focus + key dispatch (gap #9) ===== */
 
 OH_UI_ErrCode OH_UI_View_SetFocusable(OH_UI_ViewHandle *view, boolean focusable)
 {
@@ -4071,9 +4046,10 @@ OH_UI_ErrCode OH_UI_View_RequestFocus(OH_UI_ViewHandle *view)
     }
     OHOS::UIView *v = view->view;
     /* Pre-check: native FocusManager::RequestFocus returns false for
-       non-focusable or hidden views, but UIView::RequestFocus is void.
-       Use FocusManager directly to get the bool result and avoid a silent OK
-       on a non-focusable/hidden view. */
+     * non-focusable or hidden views, but UIView::RequestFocus is void.
+     * Use FocusManager directly to get the bool result and avoid a silent OK
+     * on a non-focusable/hidden view.
+     */
     if (!v->IsFocusable() || !v->IsVisible()) {
         return OH_UI_ERR_INVALID_PARAM;
     }
@@ -4095,8 +4071,9 @@ OH_UI_ErrCode OH_UI_RootView_SetOnKeyEventListener(OH_UI_OnKeyEventListener call
         return OH_UI_ERR_INIT;
     }
     /* Use the single static-lifetime adapter. RootView borrows the pointer
-       and never deletes it, so a static adapter is correct (no leak, no UAF
-       on Clear). Just swap the snapshotted callback. */
+     * and never deletes it, so a static adapter is correct (no leak, no UAF
+     * on Clear). Just swap the snapshotted callback.
+     */
     CapiRootKeyEventListener &adapter = RootKeyListener();
     if (callback == nullptr) {
         adapter.SetCallback(nullptr);
@@ -4119,16 +4096,15 @@ OH_UI_ErrCode OH_UI_RootView_ClearOnKeyEventListener(void)
     return OH_UI_ERR_OK;
 }
 
-/* ===== Runtime font registration (gap #2) ===== */
-
 OH_UI_ErrCode OH_UI_Font_SetFontPath(const char *path)
 {
     if (path == nullptr) {
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Normalize: the vector backend concatenates ttfDir_ + ttfName directly,
-       so a missing trailing '/' produces an invalid path and FT_New_Face
-       fails at RegisterFont time. Append '/' if absent. */
+     * so a missing trailing '/' produces an invalid path and FT_New_Face
+     * fails at RegisterFont time. Append '/' if absent.
+     */
     std::string normalized = path;
     if (normalized.empty()) {
         return OH_UI_ERR_INVALID_PARAM;
@@ -4141,16 +4117,18 @@ OH_UI_ErrCode OH_UI_Font_SetFontPath(const char *path)
         return OH_UI_ERR_INIT;
     }
     /* Verify the backend is the vector font engine: SetFontPath only
-       meaningful for vector fonts (bitmap backend does not load TTFs).
-       GetFont() returns the concrete BaseFont; IsVectorFont() distinguishes
-       the backends. Do NOT forward to a bitmap backend (would be a false OK
-       since the bitmap SetFontPath is effectively a no-op for TTFs). */
+     * meaningful for vector fonts (bitmap backend does not load TTFs).
+     * GetFont() returns the concrete BaseFont; IsVectorFont() distinguishes
+     * the backends. Do NOT forward to a bitmap backend (would be a false OK
+     * since the bitmap SetFontPath is effectively a no-op for TTFs).
+     */
     OHOS::BaseFont *backend = font->GetFont();
     if (backend == nullptr || !backend->IsVectorFont()) {
         return OH_UI_ERR_INIT;
     }
     /* SetFontPath only validates NULL; an invalid dir returns OK and the
-       failure surfaces at RegisterFont. Forward the native result code. */
+     * failure surfaces at RegisterFont. Forward the native result code.
+     */
     int8_t rc = backend->SetFontPath(normalized.c_str(), OHOS::BaseFont::VECTOR_FONT);
     if (rc != 0) {
         return OH_UI_ERR_INVALID_PARAM;
@@ -4169,16 +4147,19 @@ OH_UI_ErrCode OH_UI_Font_RegisterFont(const char *ttfName)
     }
     OHOS::BaseFont *backend = font->GetFont();
     /* Engine actually initialized AND vector backend (bitmap backend cannot
-       load TTFs; its RegisterFontInfo returns 0 = failure, which would be
-       misread as success if we only checked GetFont()!=null). */
+     * load TTFs; its RegisterFontInfo returns 0 = failure, which would be
+     * misread as success if we only checked GetFont()!=null).
+     */
     if (backend == nullptr || !backend->IsVectorFont()) {
         return OH_UI_ERR_INIT;
     }
     /* The vector backend BORROWS ttfName; keep a stable copy. Re-registering
-       the same name returns the existing id (the backend dedups by name). */
+     * the same name returns the existing id (the backend dedups by name).
+     */
     const char *stable = StableFontName(ttfName);
     /* shaping=0: no complex shaping (lite backend does not ship a shaper
-       unless ENABLE_SHAPING=1; passing 0 matches the default ttf entry). */
+     * unless ENABLE_SHAPING=1; passing 0 matches the default ttf entry).
+     */
     uint8_t ttfId = backend->RegisterFontInfo(stable, 0);
     if (ttfId == FONT_INVALID_TTF_ID) {
         /* FT_New_Face failed (missing file / bad font) -> surface failure. */
@@ -4201,22 +4182,22 @@ OH_UI_ErrCode OH_UI_Font_UnregisterFont(const char *ttfName)
         return OH_UI_ERR_INIT;
     }
     /* Match by the same stable string the register call used; if the name
-       was never registered natively, UnregisterFontInfo returns
-       FONT_INVALID_TTF_ID. */
+     * was never registered natively, UnregisterFontInfo returns
+     * FONT_INVALID_TTF_ID.
+     */
     const char *stable = StableFontName(ttfName);
     uint8_t rc = backend->UnregisterFontInfo(stable);
     if (rc == FONT_INVALID_TTF_ID) {
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Note: the stable string is intentionally retained in the registry to
-       avoid dangling references from labels that still hold the font name;
-       it is process-lifetime storage (small set). Unregistering a font that
-       is still referenced by live labels may leave dangling internal face
-       references -- callers should update/destroy dependent labels first. */
+     * avoid dangling references from labels that still hold the font name;
+     * it is process-lifetime storage (small set). Unregistering a font that
+     * is still referenced by live labels may leave dangling internal face
+     * references -- callers should update/destroy dependent labels first.
+     */
     return OH_UI_ERR_OK;
 }
-
-/* ===== Progress widget (gaps #4, #8) ===== */
 
 OH_UI_ViewHandle *OH_UI_BoxProgress_Create(void)
 {
@@ -4257,10 +4238,11 @@ OH_UI_ErrCode OH_UI_Progress_SetValue(OH_UI_ViewHandle *progress, int32 value)
     }
     OHOS::UIAbstractProgress *p = static_cast<OHOS::UIAbstractProgress *>(progress->view);
     /* Step quantization (gap G-05): when a step > 1 is configured, quantize
-       the displayed value down to the nearest step multiple (relative to
-       rangeMin) before the native SetValue. When step == 1 (default, no
-       SetStep called) the quantization is a no-op and the original 6.0
-       behavior is preserved exactly. */
+     * the displayed value down to the nearest step multiple (relative to
+     * rangeMin) before the native SetValue. When step == 1 (default, no
+     * SetStep called) the quantization is a no-op and the original 6.0
+     * behavior is preserved exactly.
+     */
     uint32_t step = p->GetStep();
     int32_t v = value;
     if (step > 1) {
@@ -4301,7 +4283,8 @@ OH_UI_ErrCode OH_UI_CircleProgress_SetRadius(OH_UI_ViewHandle *progress, int32 r
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Native SetRadius takes uint16_t; reject <=0 and >UINT16_MAX to prevent
-       silent truncation (e.g. 70000 would become 4464 and look valid). */
+     * silent truncation (e.g. 70000 would become 4464 and look valid).
+     */
     if (radius <= 0 || radius > UINT16_MAX) {
         return OH_UI_ERR_INVALID_PARAM;
     }
@@ -4318,25 +4301,28 @@ OH_UI_ErrCode OH_UI_CircleProgress_SetCenterPosition(OH_UI_ViewHandle *progress,
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Native SetCenterPosition takes int16_t x/y; reject out-of-range values
-       to prevent silent truncation. */
+     * to prevent silent truncation.
+     */
     if (x < INT16_MIN || x > INT16_MAX || y < INT16_MIN || y > INT16_MAX) {
         return OH_UI_ERR_INVALID_PARAM;
     }
     static_cast<OHOS::UICircleProgress *>(progress->view)->SetCenterPosition(
         static_cast<int16_t>(x), static_cast<int16_t>(y));
     /* Repaint so the moved ring is redrawn at its new center (avoids the
-       quarter-arc artifact when the view rect is not invalidated). */
+     * quarter-arc artifact when the view rect is not invalidated).
+     */
     progress->view->Invalidate();
     return OH_UI_ERR_OK;
 }
 
 /* Foreground/background style key mapping per progress type:
-   - Box:  fill color = STYLE_BACKGROUND_COLOR on foreground style;
-          track color = STYLE_BACKGROUND_COLOR on background style.
-   - Circle: line color = STYLE_LINE_COLOR on foreground style;
-             track ring color = STYLE_LINE_COLOR on background style.
-   Expose high-level color setters that do the right mapping internally so
-   callers do not have to know the per-type key. */
+ * - Box:  fill color = STYLE_BACKGROUND_COLOR on foreground style;
+ * track color = STYLE_BACKGROUND_COLOR on background style.
+ * - Circle: line color = STYLE_LINE_COLOR on foreground style;
+ * track ring color = STYLE_LINE_COLOR on background style.
+ * Expose high-level color setters that do the right mapping internally so
+ * callers do not have to know the per-type key.
+ */
 OH_UI_ErrCode OH_UI_Progress_SetColor(OH_UI_ViewHandle *progress, uint32 color)
 {
     if (progress == nullptr || progress->view == nullptr || !IsProgressHandle(progress)) {
@@ -4373,7 +4359,8 @@ OH_UI_ErrCode OH_UI_Progress_SetCapType(OH_UI_ViewHandle *progress, OH_UI_CapTyp
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Reject invalid enum values: only OH_UI_CAP_NONE and OH_UI_CAP_ROUND
-       are valid. Do NOT silently map unknown values to CAP_NONE. */
+     * are valid. Do NOT silently map unknown values to CAP_NONE.
+     */
     OHOS::CapType nativeCap;
     switch (cap) {
         case OH_UI_CAP_NONE:
@@ -4400,7 +4387,8 @@ OH_UI_ErrCode OH_UI_Progress_SetBorderRadius(OH_UI_ViewHandle *progress, int32 r
     }
     OHOS::UIAbstractProgress *p = static_cast<OHOS::UIAbstractProgress *>(progress->view);
     /* Apply to both track and fill so the corners match (box progress). For
-       circle progress STYLE_BORDER_RADIUS has no visual effect. */
+     * circle progress STYLE_BORDER_RADIUS has no visual effect.
+     */
     p->SetBackgroundStyle(OHOS::STYLE_BORDER_RADIUS, static_cast<int64_t>(radius));
     p->SetForegroundStyle(OHOS::STYLE_BORDER_RADIUS, static_cast<int64_t>(radius));
     p->Invalidate();
@@ -4450,8 +4438,6 @@ OH_UI_ErrCode OH_UI_Progress_SetForegroundStyle(OH_UI_ViewHandle *progress, OH_U
     return OH_UI_ERR_OK;
 }
 
-/* ===== TimePicker widget (gap #5) ===== */
-
 OH_UI_ViewHandle *OH_UI_TimePicker_Create(void)
 {
     OHOS::UITimePicker *picker = new (std::nothrow) OHOS::UITimePicker();
@@ -4459,7 +4445,8 @@ OH_UI_ViewHandle *OH_UI_TimePicker_Create(void)
         return nullptr;
     }
     /* Non-zero default item height: native default itemsHeight_ is 0 ->
-       blank wheel. SetItemHeight here rebuilds child pickers. */
+     * blank wheel. SetItemHeight here rebuilds child pickers.
+     */
     picker->SetItemHeight(DEFAULT_PICKER_ITEM_HEIGHT);
     OH_UI_ViewHandle *handle = new (std::nothrow) OH_UI_ViewHandle();
     if (handle == nullptr) {
@@ -4489,8 +4476,9 @@ OH_UI_ErrCode OH_UI_TimePicker_SetItemHeight(OH_UI_ViewHandle *timePicker, int32
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* Reject non-positive AND out-of-int16-range: native SetItemHeight takes
-       int16_t unconditionally + RefreshTimePicker, so 65536 would truncate
-       to 0 and blank the wheel. Validate 1..INT16_MAX before the cast. */
+     * int16_t unconditionally + RefreshTimePicker, so 65536 would truncate
+     * to 0 and blank the wheel. Validate 1..INT16_MAX before the cast.
+     */
     if (height <= 0 || height > INT16_MAX) {
         return OH_UI_ERR_INVALID_PARAM;
     }
@@ -4554,8 +4542,6 @@ OH_UI_ErrCode OH_UI_TimePicker_SetOnSelectedListener(OH_UI_ViewHandle *timePicke
         timePicker, callback, &OHOS::UITimePicker::RegisterSelectedListener);
 }
 
-/* ===== Text style keys (gap #6) ===== */
-
 OH_UI_ErrCode OH_UI_Label_SetStyle(OH_UI_ViewHandle *label, OH_UI_StyleKey key, int64 value)
 {
     if (label == nullptr || label->view == nullptr || SafeGetViewType(label) != OHOS::UI_LABEL) {
@@ -4566,7 +4552,8 @@ OH_UI_ErrCode OH_UI_Label_SetStyle(OH_UI_ViewHandle *label, OH_UI_StyleKey key, 
         return OH_UI_ERR_INVALID_PARAM;
     }
     /* UILabel::SetStyle overrides the base and calls RefreshLabel(), so the
-       text re-measures for LINE_HEIGHT / LINE_SPACE / LETTER_SPACE. */
+     * text re-measures for LINE_HEIGHT / LINE_SPACE / LETTER_SPACE.
+     */
     static_cast<OHOS::UILabel *>(label->view)->SetStyle(nativeKey, value);
     return OH_UI_ERR_OK;
 }

@@ -27,6 +27,7 @@ config("ohui_capi_config") {
     "//foundation/graphic/graphic_utils_lite/interfaces/innerkits",
     "//foundation/graphic/surface_lite/interfaces/kits",
     "//foundation/graphic/surface_lite/interfaces/innerkits",
+    "//commonlibrary/utils_lite/include",
   ]
 }
 
@@ -47,9 +48,6 @@ lite_library("ohui_lite") {
   ]
   defines = []
   include_dirs = []
-  if (ui_lite_enable_point_injection_config) {
-    defines += [ "OH_UI_ENABLE_POINT_INJECTION" ]
-  }
   if (ohos_kernel_type != "liteos_m") {
     if (ui_lite_enable_video_component_config) {
       defines += [ "ENABLE_VIDEO_COMPONENT=1" ]

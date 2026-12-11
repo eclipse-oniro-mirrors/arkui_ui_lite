@@ -274,12 +274,18 @@ HWTEST_F(UILabelTest, UILabelSetText_002, TestSize.Level1)
         EXPECT_EQ(1, 0);
         return;
     }
-    SpannableString spannableString("图形子系统测试正常粗体斜体粗斜体");
+    SpannableString spannableString;
     spannableString.SetTextStyle(TEXT_STYLE_ITALIC, 11, 13);
     spannableString.SetTextStyle(TEXT_STYLE_BOLD, 9, 11);
     spannableString.SetTextStyle(TEXT_STYLE_BOLD_ITALIC, 13, 16);
     label_->SetText(&spannableString);
-    EXPECT_EQ(spannableString.styleList_.Size(), 3);
+    TextStyle textStyle = TEXT_STYLE_NORMAL;
+    EXPECT_EQ(spannableString.GetTextStyle(10, textStyle), true);
+    EXPECT_EQ(textStyle, TEXT_STYLE_BOLD);
+    EXPECT_EQ(spannableString.GetTextStyle(12, textStyle), true);
+    EXPECT_EQ(textStyle, TEXT_STYLE_ITALIC);
+    EXPECT_EQ(spannableString.GetTextStyle(14, textStyle), true);
+    EXPECT_EQ(textStyle, TEXT_STYLE_BOLD_ITALIC);
 }
 #endif
 
