@@ -151,6 +151,39 @@ bool Image::SetStandardSrc(const char* src)
     return true;
 }
 
+// Copy src into imagePath and append the ".bin" suffix; when the appended
+// "xxx.xxx.bin" file does not exist, fall back to the truncated "xxx.bin" path.
+// imagePath stays owned by the caller, which releases it on failure.
+static bool BuildImagePathWithBinSuffix(char* imagePath, const char* src, const char* ptr, bool isImgValid,
+    size_t strLen, size_t srcLen)
+{
+    const char* suffixName = ".bin";
+    if (isImgValid) {
+        // Copy only strlen(src)+1 bytes: the old count included the ".bin"
+        // suffix length and read 5 bytes past the end of src (heap over-read).
+        if (memcpy_s(imagePath, strLen, src, srcLen) != EOK) {
+            return false;
+        }
+        if (strcat_s(imagePath, strLen, suffixName) != EOK) {        // The format is xxx.xxx.bin
+            return false;
+        }
+        if (access(imagePath, F_OK) != EOK) {                        // Check whether the xxx.xxx.bin file exists
+            if (memcpy_s(imagePath, strLen, src, srcLen) != EOK) {
+                return false;
+            }
+            (ptr - src + imagePath)[0] = '\0'; // remove suffix
+            if (strcat_s(imagePath, strLen, suffixName) != EOK) {    // The format is xxx.bin
+                return false;
+            }
+        }
+    } else {
+        if (memcpy_s(imagePath, strLen, src, srcLen) != EOK) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool Image::SetLiteSrc(const char* src)
 {
     if (src == nullptr) {
@@ -164,41 +197,16 @@ bool Image::SetLiteSrc(const char* src)
     }
 
     const char* suffixName = ".bin";
-    size_t strLen = strlen(src) + strlen(suffixName) + 1;
+    size_t srcLen = strlen(src) + 1;
+    size_t strLen = srcLen + strlen(suffixName);
     char* imagePath = static_cast<char*>(UIMalloc(static_cast<uint32_t>(strLen)));
     if (imagePath == nullptr) {
         return false;
     }
-    if (IsImgValid(ptr)) {
-        if (memcpy_s(imagePath, strLen, src, strLen) != EOK) {
-            UIFree(reinterpret_cast<void*>(imagePath));
-            imagePath = nullptr;
-            return false;
-        }
-        if (strcat_s(imagePath, strLen, suffixName) != EOK) {        // The format is xxx.xxx.bin
-            UIFree(reinterpret_cast<void*>(imagePath));
-            imagePath = nullptr;
-            return false;
-        }
-        if (access(imagePath, F_OK) != EOK) {                        // Check whether the xxx.xxx.bin file exists
-            if (memcpy_s(imagePath, strLen, src, strLen) != EOK) {
-                UIFree(reinterpret_cast<void*>(imagePath));
-                imagePath = nullptr;
-                return false;
-            }
-            (ptr - src + imagePath)[0] = '\0'; // remove suffix
-            if (strcat_s(imagePath, strLen, suffixName) != EOK) {    // The format is xxx.bin
-                UIFree(reinterpret_cast<void*>(imagePath));
-                imagePath = nullptr;
-                return false;
-            }
-        }
-    } else {
-        if (memcpy_s(imagePath, strLen, src, strLen) != EOK) {
-            UIFree(reinterpret_cast<void*>(imagePath));
-            imagePath = nullptr;
-            return false;
-        }
+    if (!BuildImagePathWithBinSuffix(imagePath, src, ptr, IsImgValid(ptr), strLen, srcLen)) {
+        UIFree(reinterpret_cast<void*>(imagePath));
+        imagePath = nullptr;
+        return false;
     }
     path_ = imagePath;
     srcType_ = IMG_SRC_FILE;
