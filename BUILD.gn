@@ -21,6 +21,12 @@ if (os_level != "standard") {
       ":ui",
       "//foundation/arkui/ui_lite/interfaces/kits/native_capi:ohui_lite",
     ]
+    if (defined(is_small_system) && is_small_system &&
+        ohos_kernel_type == "linux") {
+      features += [
+        "//foundation/arkui/ui_lite/interfaces/kits/uitest_capi:ohuitest_lite",
+      ]
+    }
     public_deps = features
   }
 
