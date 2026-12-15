@@ -821,24 +821,61 @@ void UIFontVector::SetBold(uint16_t fontId)
 }
 #endif
 
+#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
+int8_t UIFontVector::ApplyTextStyle(uint16_t& fontId, GlyphNode& glyphNode)
+{
+    FT_GlyphSlot slot = ftFaces_[fontId]->glyph;
+    if (glyphNode.textStyle == TEXT_STYLE_ITALIC) {
+        SetItaly(slot);
+    } else if (glyphNode.textStyle == TEXT_STYLE_BOLD) {
+        SetBold(fontId);
+    } else if (glyphNode.textStyle == TEXT_STYLE_BOLD_ITALIC) {
+        SetItaly(slot);
+        SetBold(fontId);
+    }
+    if (slot->format != FT_GLYPH_FORMAT_BITMAP) {
+        int32_t error = FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL);
+        if (error != 0) {
+            return INVALID_RET_VALUE;
+        }
+    }
+    return RET_VALUE_OK;
+}
+#endif
+
 int8_t UIFontVector::LoadGlyphIntoFace(uint16_t& fontId, uint8_t fontSize, uint32_t unicode, GlyphNode& glyphNode)
 {
     int32_t error;
+#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
+    /* Bold/italic are synthesised from the glyph outline, so a styled glyph must
+     * be loaded unrendered; FT_LOAD_RENDER would leave only a bitmap that
+     * SetItaly() cannot shear. Emoji/colour fonts have no outline to transform,
+     * so they keep their normal loading path. */
+    bool applyStyle = (glyphNode.textStyle != TEXT_STYLE_NORMAL) && !IsEmojiFont(fontId);
+#else
+    bool applyStyle = false;
+#endif
+    int32_t loadFlags = applyStyle ? FT_LOAD_DEFAULT : FT_LOAD_RENDER;
     if (IsGlyphFont(unicode) != 0) {
         if (fontId >= FONT_ID_MAX || fontId != GetFontId(unicode)) {
             return INVALID_RET_VALUE;
         }
-        error = FT_Load_Glyph(ftFaces_[fontId], unicode & (0xFFFFFF), FT_LOAD_RENDER);
+        error = FT_Load_Glyph(ftFaces_[fontId], unicode & (0xFFFFFF), loadFlags);
     } else {
         if (IsEmojiFont(fontId)) {
             error = FT_Load_Char(ftFaces_[fontId], unicode, FT_LOAD_COLOR);
         } else {
-            error = FT_Load_Char(ftFaces_[fontId], unicode, FT_LOAD_RENDER);
+            error = FT_Load_Char(ftFaces_[fontId], unicode, loadFlags);
         }
     }
     if ((error != 0) || (ftFaces_[fontId]->glyph->glyph_index == 0)) {
         return INVALID_RET_VALUE;
     }
+#if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
+    if (applyStyle && (ApplyTextStyle(fontId, glyphNode) != RET_VALUE_OK)) {
+        return INVALID_RET_VALUE;
+    }
+#endif
 
     FaceInfo faceInfo;
     faceInfo.key = GetKey(fontId, fontSize);

@@ -187,11 +187,17 @@ HWTEST_F(TextTest, TextSetRelativeSpan_001, TestSize.Level1)
 #if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
 HWTEST_F(TextTest, TextSetStyleSpan_001, TestSize.Level1)
 {
-    SpannableString spannableString("图形子系统测试正常粗体斜体粗斜体");
+    SpannableString spannableString;
     spannableString.SetTextStyle(TEXT_STYLE_ITALIC, 11, 13);
     spannableString.SetTextStyle(TEXT_STYLE_BOLD, 9, 11);
     spannableString.SetTextStyle(TEXT_STYLE_BOLD_ITALIC, 13, 16);
-    EXPECT_EQ(spannableString.styleList_.Size(), 3);
+    TextStyle textStyle = TEXT_STYLE_NORMAL;
+    EXPECT_EQ(spannableString.GetTextStyle(10, textStyle), true);
+    EXPECT_EQ(textStyle, TEXT_STYLE_BOLD);
+    EXPECT_EQ(spannableString.GetTextStyle(12, textStyle), true);
+    EXPECT_EQ(textStyle, TEXT_STYLE_ITALIC);
+    EXPECT_EQ(spannableString.GetTextStyle(14, textStyle), true);
+    EXPECT_EQ(textStyle, TEXT_STYLE_BOLD_ITALIC);
 }
 #endif
 

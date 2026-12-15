@@ -19,7 +19,7 @@ if (os_level != "standard") {
   lite_component("ui_lite") {
     features = [
       ":ui",
-      "//foundation/arkui/ui_lite/interfaces/kits/native_capi:ohui_lite",
+      "//foundation/arkui/ui_lite/interfaces/kits/native:ohui_lite",
     ]
     public_deps = features
   }
@@ -87,6 +87,7 @@ if (os_level != "standard") {
         "ENABLE_ICU=1",
         "ENABLE_MULTI_FONT=1",
         "DEFAULT_ANIMATION=1",
+        "ENABLE_TEXT_STYLE=1",
       ]
       if (ohos_kernel_type == "linux") {
         defines += [ "RESOURCE_DIR=\"/storage/data/\"" ]

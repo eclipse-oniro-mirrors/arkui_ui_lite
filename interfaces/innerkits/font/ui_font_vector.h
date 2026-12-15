@@ -95,6 +95,7 @@ private:
 #if defined(ENABLE_TEXT_STYLE) && ENABLE_TEXT_STYLE
     void SetItaly(FT_GlyphSlot slot);
     void SetBold(uint16_t fontId);
+    int8_t ApplyTextStyle(uint16_t& fontId, GlyphNode& glyphNode);
 #endif
     int8_t GetFaceInfo(uint16_t fontId, uint8_t fontSize, FaceInfo& faceInfo);
     uint16_t GetMaxSubLineHeight(uint16_t textNum, uint16_t loopNum, uint16_t maxHeight, uint16_t emojiNum);

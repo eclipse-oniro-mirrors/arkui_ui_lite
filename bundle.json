@@ -19,7 +19,6 @@
       "ui_lite_enable_blur_effect_config",
       "ui_lite_enable_video_component_config",
       "ui_lite_enable_camera_component_config",
-      "ui_lite_enable_point_injection_config",
       "ui_lite_enable_graphic_font_config",
       "ui_lite_enable_smarthomehost_config",
       "ui_lite_enable_switch_config",
@@ -55,7 +54,7 @@
         "//foundation/arkui/ui_lite/test/unittest:arkui_ui_lite_test",
         "//foundation/arkui/ui_lite/ext/updater:libupdater_layout",
         "//foundation/arkui/ui_lite/ext/home_host:libhome_host_layout",
-        "//foundation/arkui/ui_lite/interfaces/kits/native_capi:ohui_lite"
+        "//foundation/arkui/ui_lite/interfaces/kits/native:ohui_lite"
       ],
       "inner_kits": [
         {

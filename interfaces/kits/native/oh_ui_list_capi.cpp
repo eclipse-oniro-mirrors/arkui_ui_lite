@@ -46,13 +46,6 @@ namespace OHOS {
 namespace UiCapi {
 namespace {
 
-/* ===== Local native-type helper =====
- *
- * Replaces the main wrapper's SafeGetViewType for list-specific guards.
- * GetView already validates kind == VIEW and !deleting; we additionally
- * check GetViewType() == UI_LIST so a wrong-type handle is rejected
- * before any static_cast<UIList*>. No RTTI is used.
- */
 UIList *AsList(const OH_UI_ViewHandle *handle)
 {
     UIView *v = GetView(handle);
@@ -60,38 +53,19 @@ UIList *AsList(const OH_UI_ViewHandle *handle)
         return nullptr;
     }
     /* GetViewType() is a safe virtual on a real UIView (GetView validated
-       kind == VIEW). Returns UI_NUMBER_MAX for non-UIView kinds, but
-       GetView already rejected those. */
+     * kind == VIEW). Returns UI_NUMBER_MAX for non-UIView kinds, but
+     * GetView already rejected those.
+     */
     if (v->GetViewType() != UI_LIST) {
         return nullptr;
     }
     return static_cast<UIList *>(v);
 }
 
-/* ===== Scroll state mapping =====
- *
- * D ABI: 0=idle, 1=drag, 2=fling.
- * Framework ListScrollListener only has STOP(0)/MOVE(1). We derive the
- * three states from the framework signals:
- * - OnScrollStart (STOP->MOVE)         => drag(1)
- * - OnScrollEnd (MOVE->STOP)           => idle(0)
- * - Drag end with animator still MOVE  => fling(2)  [detected via the
- *   drag-chain listener registered on the list view, which fires after
- *   UIList::OnDragEndEvent; if the listener's state is still MOVE at
- *   that point, DragThrowAnimator started a fling]
- */
 constexpr int32_t LIST_SCROLL_STATE_IDLE = 0;
 constexpr int32_t LIST_SCROLL_STATE_DRAG = 1;
 constexpr int32_t LIST_SCROLL_STATE_FLING = 2;
 
-/* ===== Shared scroll listener =====
- *
- * One ListScrollListener subclass dispatches to both the legacy
- * OH_UI_OnScrollCallback (state 0/1/2) and the new
- * OH_UI_OnListScrollCallback (TOP/BOTTOM/END). Either or both may be
- * NULL. The listener is owned by ListState; the framework holds a raw
- * pointer to it via UIList::SetScrollStateListener.
- */
 class CapiListScrollListener : public ListScrollListener {
 public:
     CapiListScrollListener() = default;
@@ -136,13 +110,9 @@ public:
         (void)view;
     }
 
-    /* --- Callback slots (set by the D API setters) --- */
     OH_UI_OnScrollCallback stateCb = nullptr;
     OH_UI_OnListScrollCallback eventCb = nullptr;
-    /* Borrowed list handle for dispatch. Set once at registration time. */
     OH_UI_ViewHandle *handle = nullptr;
-    /* Tracks the last dispatched state for deduplication. Initialized
-     * to idle so the first drag dispatch always fires. */
     int32_t lastState_ = LIST_SCROLL_STATE_IDLE;
 
     /* Transition to fling state. Called by the drag-chain listener when
@@ -195,19 +165,6 @@ private:
     }
 };
 
-/* ===== Drag-chain listener for fling detection =====
- *
- * Registered on the list view via SetOnDragListener. The framework calls
- * UIView::OnDragEndEvent at the end of UIList::OnDragEndEvent's override,
- * which is AFTER DragThrowAnimator may have started a fling animator. At
- * that point, if the scroll listener's state is still MOVE, a fling has
- * begun (no OnScrollEnd was fired for the drag end).
- *
- * This listener chains to any previously-installed drag listener (saved
- * at install time) so user-level OH_UI_View_SetOnDragListener callbacks
- * still fire. If the user replaces our chain later, we restore their
- * listener on teardown only if our chain is still installed.
- */
 class CapiListDragChainListener : public UIView::OnDragListener {
 public:
     CapiListDragChainListener(CapiListScrollListener *scroll, UIView::OnDragListener *chained)
@@ -253,32 +210,19 @@ private:
     UIView::OnDragListener *chained_;
 };
 
-/* ===== Adapter bridge =====
- *
- * Bridges C callback structs (old 4-param or V2) to the framework's
- * AbstractAdapter recycler. The bridge OWNS every item view handed out
- * through getView: item views are released only through the bridge
- * (DeleteView) or through the ListState::BeforeDelete flush.
- */
-
 struct ListItemOwner {
-    UIView *view;            /* raw framework view handed to the recycler */
-    OH_UI_ViewHandle *handle; /* wrapper record owning the view */
+    UIView *view;
+    OH_UI_ViewHandle *handle;
 };
 
 struct ListAdapterCtx {
     bool isV2;
-    /* V2 callbacks (borrowed by the ctx; the ctx is owned by ListState) */
     const OH_UI_ListAdapterV2 *v2Cbs;
-    /* Old-style callbacks + userData */
     OH_UI_AdapterGetItemCallback oldGetItem;
     OH_UI_AdapterGetCountCallback oldGetCount;
     void *oldUserData;
-    /* Borrowed list handle (for V2 callbacks that take the list) */
     OH_UI_ViewHandle *listHandle;
-    /* Bridge (owned by ctx; framework holds a raw pointer via SetAdapter) */
     class ListAdapterBridge *bridge;
-    /* Every handed-out view (active + scrap), for ownership tracking. */
     ListItemOwner *items;
     uint16_t count;
     uint16_t cap;
@@ -482,7 +426,7 @@ private:
             uint16_t newCap = (ctx_->cap == 0) ? 8 : static_cast<uint16_t>(ctx_->cap * 2);
             ListItemOwner *grown = new (std::nothrow) ListItemOwner[newCap];
             if (grown == nullptr) {
-                return; /* leak the view's tracking rather than crashing */
+                return;
             }
             for (uint16_t i = 0; i < ctx_->count; i++) {
                 grown[i] = ctx_->items[i];
@@ -524,12 +468,6 @@ private:
     ListAdapterCtx *ctx_;
 };
 
-/* ===== LIST slot state =====
- *
- * Holds the shared scroll listener and the adapter bridge. Allocated
- * once per list handle (on first setter call), registered via SetState
- * in the LIST slot. Released by OH_UI_View_Delete.
- */
 class ListState : public ViewState {
 public:
     ListState() = default;
@@ -592,21 +530,15 @@ public:
         }
     }
 
-    /* Borrowed pointers set at allocation time. */
     UIList *list_ = nullptr;
     OH_UI_ViewHandle *handle_ = nullptr;
 
-    /* Scroll listener (shared for state + event callbacks). */
     CapiListScrollListener *scrollListener_ = nullptr;
-    /* Drag-chain listener for fling detection (installed on the list
-     * view only when the state callback is bound). */
     CapiListDragChainListener *dragChain_ = nullptr;
     UIView::OnDragListener *savedDragListener_ = nullptr;
 
-    /* Adapter bridge (null if no adapter bound). */
     ListAdapterCtx *adapterCtx_ = nullptr;
 
-    /* Re-entrancy guard: set in BeforeDelete to stop callback dispatch. */
     bool detaching_ = false;
 };
 
@@ -647,9 +579,9 @@ ListState *GetListState(OH_UI_ViewHandle *handle)
     return existing != nullptr ? static_cast<ListState *>(existing) : nullptr;
 }
 
-} // namespace
-} // namespace UiCapi
-} // namespace OHOS
+}
+}
+}
 
 namespace {
 class CapiList : public OHOS::UIList {
@@ -660,14 +592,7 @@ public:
         OHOS::UIViewGroup::RemoveAll();
     }
 };
-} // namespace
-
-/* ===== List operations =====
- *
- * All OH_UI_List_* functions. Moved from oh_ui_view_capi.cpp with
- * GetView/AdoptView/AsList replacing direct handle-field access, plus
- * real behavior for the previously-stubbed setters.
- */
+}
 
 OH_UI_ViewHandle *OH_UI_List_Create(void)
 {
@@ -938,8 +863,6 @@ OH_UI_ErrCode OH_UI_List_SetYScrollBarVisible(OH_UI_ViewHandle *list, boolean vi
     return OH_UI_ERR_OK;
 }
 
-/* ===== G-12: SetOnScrollListener ===== */
-
 OH_UI_ErrCode OH_UI_List_SetOnScrollListener(OH_UI_ViewHandle *list, OH_UI_OnListScrollCallback cb)
 {
     OHOS::UIList *l = OHOS::UiCapi::AsList(list);
@@ -966,8 +889,6 @@ OH_UI_ErrCode OH_UI_List_SetOnScrollListener(OH_UI_ViewHandle *list, OH_UI_OnLis
     return OH_UI_ERR_OK;
 }
 
-/* ===== G-13: SetAdapterV2 ===== */
-
 OH_UI_ErrCode OH_UI_List_SetAdapterV2(OH_UI_ViewHandle *list, const OH_UI_ListAdapterV2 *adapter)
 {
     OHOS::UIList *l = OHOS::UiCapi::AsList(list);
@@ -990,7 +911,7 @@ OH_UI_ErrCode OH_UI_List_SetAdapterV2(OH_UI_ViewHandle *list, const OH_UI_ListAd
         return OH_UI_ERR_INVALID_PARAM;
     }
     ctx->isV2 = true;
-    ctx->v2Cbs = adapter; /* borrowed for the list's lifetime */
+    ctx->v2Cbs = adapter;
     ctx->oldGetItem = nullptr;
     ctx->oldGetCount = nullptr;
     ctx->oldUserData = nullptr;
