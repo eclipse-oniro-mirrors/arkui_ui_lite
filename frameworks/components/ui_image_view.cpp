@@ -449,142 +449,6 @@ bool UIImageView::OnPreDraw(Rect& invalidatedArea) const
 }
 
 #if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
-void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
-{
-    OpacityType opa = GetMixOpaScale();
-    BaseGfxEngine* baseGfxEngine = BaseGfxEngine::GetInstance();
-    baseGfxEngine->DrawRect(gfxDstBuffer, GetRect(), invalidatedArea, *style_, opa);
-    if ((imageHeight_ == 0) || (imageWidth_ == 0)) {
-        return;
-    }
-    UpdateDrawTransMap();
-    Rect viewRect = GetContentRect();
-    Rect trunc(invalidatedArea);
-    if (trunc.Intersect(trunc, viewRect)) {
-        uint8_t srcType = image_.GetSrcType();
-        if ((srcType == IMG_SRC_FILE) || (srcType == IMG_SRC_VARIABLE)) {
-#if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
-            bool isGif = (gifImageAnimator_ != nullptr);
-#else
-            bool isGif = false;
-#endif
-            OpacityType effOpa = DrawUtils::GetMixOpacity(opa, style_->imageOpa_);
-            bool blitCacheable = (srcPath_ != nullptr) && !isGif &&
-                (viewRect.GetWidth() > 0) && (viewRect.GetHeight() > 0) &&
-                (transMap_ == nullptr || transMap_->IsInvalid()) &&
-                (effOpa == OPA_OPAQUE);
-            if (blitCacheable) {
-                RenderableBuffer* cached = BlitCache::GetInstance().Get(
-                    srcPath_, viewRect.GetWidth(), viewRect.GetHeight(),
-                    static_cast<uint8_t>(effOpa),
-                    static_cast<uint8_t>(imageResizeMode_),
-                    blurLevel_, algorithm_);
-                if (cached != nullptr) {
-                    cached->BlitTo(gfxDstBuffer, viewRect, trunc);
-                    if (srcType == IMG_SRC_VARIABLE) {
-                        image_.ReleaseDecodedData();
-                    }
-                    if (srcType == IMG_SRC_FILE) {
-                        CacheManager::GetInstance().Close(srcPath_);
-                    }
-                    return;
-                }
-                if (srcType == IMG_SRC_VARIABLE) {
-                    const ImageInfo* info = image_.GetImageInfo();
-                    if ((info != nullptr) && (info->data == nullptr)) {
-                        image_.SetSrc(srcPath_);
-                    }
-                }
-            }
-
-            Rect cordsTmp;
-            cordsTmp.SetTop(viewRect.GetY());
-            cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
-
-            if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
-                SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
-            } else {
-                DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
-            }
-
-            if (blitCacheable &&
-                (trunc.GetLeft() <= viewRect.GetLeft()) && (trunc.GetRight() >= viewRect.GetRight()) &&
-                (trunc.GetTop() <= viewRect.GetTop()) && (trunc.GetBottom() >= viewRect.GetBottom())) {
-                int16_t cw = viewRect.GetWidth();
-                int16_t ch = viewRect.GetHeight();
-                uint8_t* cacheData = static_cast<uint8_t*>(malloc(
-                    static_cast<uint32_t>(cw) * ch * 4));
-                if (cacheData != nullptr) {
-                    uint8_t* dstBase = static_cast<uint8_t*>(gfxDstBuffer.virAddr);
-                    uint32_t dstStride = gfxDstBuffer.stride;
-                    uint32_t srcStride = static_cast<uint32_t>(cw) * 4;
-                    uint8_t* cacheRow = cacheData;
-                    uint8_t* fbRow = dstBase +
-                        static_cast<uint32_t>(viewRect.GetTop()) * dstStride +
-                        static_cast<uint32_t>(viewRect.GetLeft()) * 4;
-                    uint32_t copyBytes = static_cast<uint32_t>(cw) * 4;
-                    bool copyOk = true;
-                    for (int16_t row = 0; row < ch; row++) {
-                        if (memcpy_s(cacheRow, copyBytes, fbRow, copyBytes) != EOK) {
-                            copyOk = false;
-                            break;
-                        }
-                        cacheRow += srcStride;
-                        fbRow += dstStride;
-                    }
-                    if (copyOk) {
-                        CpuPixelBuffer* buffer = new CpuPixelBuffer(cacheData, cw, ch);
-                        BlitCache::GetInstance().Put(srcPath_, cw, ch,
-                            static_cast<uint8_t>(effOpa),
-                            static_cast<uint8_t>(imageResizeMode_),
-                            blurLevel_, algorithm_, buffer);
-                        if (srcType == IMG_SRC_VARIABLE) {
-                            image_.ReleaseDecodedData();
-                        }
-                    } else {
-                        free(cacheData);
-                    }
-                }
-            }
-        }
-    }
-#if defined(GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG) && GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG
-    DrawGradientBackground(gfxDstBuffer, invalidatedArea);
-#endif // GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG
-}
-#else
-void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
-{
-    OpacityType opa = GetMixOpaScale();
-    BaseGfxEngine* baseGfxEngine = BaseGfxEngine::GetInstance();
-    baseGfxEngine->DrawRect(gfxDstBuffer, GetRect(), invalidatedArea, *style_, opa);
-    if ((imageHeight_ == 0) || (imageWidth_ == 0)) {
-        return;
-    }
-    UpdateDrawTransMap();
-    Rect viewRect = GetContentRect();
-    Rect trunc(invalidatedArea);
-    if (trunc.Intersect(trunc, viewRect)) {
-        uint8_t srcType = image_.GetSrcType();
-        if ((srcType == IMG_SRC_FILE) || (srcType == IMG_SRC_VARIABLE)) {
-            Rect cordsTmp;
-            cordsTmp.SetTop(viewRect.GetY());
-            cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
-
-            if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
-                SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
-            } else {
-                DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
-            }
-        }
-    }
-#if defined(GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG) && GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG
-    DrawGradientBackground(gfxDstBuffer, invalidatedArea);
-#endif // GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG
-}
-#endif
-
-#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
 void UIImageView::UpdateSrcPath(const char* src)
 {
     if (srcPath_ != nullptr) {
@@ -604,6 +468,151 @@ void UIImageView::UpdateSrcPath(const char* src)
         return;
     }
     srcPath_ = pathCopy;
+}
+
+bool UIImageView::BlitCacheTryHit(BufferInfo& gfxDstBuffer, const Rect& viewRect,
+                                  const Rect& trunc, uint8_t srcType, OpacityType effOpa)
+{
+#if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
+    bool isGif = (gifImageAnimator_ != nullptr);
+#else
+    bool isGif = false;
+#endif
+    bool blitCacheable = (srcPath_ != nullptr) && !isGif &&
+        (viewRect.GetWidth() > 0) && (viewRect.GetHeight() > 0) &&
+        (transMap_ == nullptr || transMap_->IsInvalid()) &&
+        (effOpa == OPA_OPAQUE);
+    if (!blitCacheable) {
+        return false;
+    }
+    RenderableBuffer* cached = BlitCache::GetInstance().Get(
+        srcPath_, viewRect.GetWidth(), viewRect.GetHeight(),
+        static_cast<uint8_t>(effOpa),
+        static_cast<uint8_t>(imageResizeMode_),
+        blurLevel_, algorithm_);
+    if (cached != nullptr) {
+        cached->BlitTo(gfxDstBuffer, viewRect, trunc);
+        if (srcType == IMG_SRC_VARIABLE) {
+            image_.ReleaseDecodedData();
+        }
+        if (srcType == IMG_SRC_FILE) {
+            CacheManager::GetInstance().Close(srcPath_);
+        }
+        return true;
+    }
+    if (srcType == IMG_SRC_VARIABLE) {
+        const ImageInfo* info = image_.GetImageInfo();
+        if ((info != nullptr) && (info->data == nullptr)) {
+            image_.SetSrc(srcPath_);
+        }
+    }
+    return false;
+}
+
+void UIImageView::BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewRect,
+                                     const Rect& trunc, uint8_t srcType, OpacityType effOpa)
+{
+    if ((trunc.GetLeft() > viewRect.GetLeft()) || (trunc.GetRight() < viewRect.GetRight()) ||
+        (trunc.GetTop() > viewRect.GetTop()) || (trunc.GetBottom() < viewRect.GetBottom())) {
+        return;
+    }
+    int16_t cw = viewRect.GetWidth();
+    int16_t ch = viewRect.GetHeight();
+    uint8_t* cacheData = static_cast<uint8_t*>(malloc(static_cast<uint32_t>(cw) * ch * 4));
+    if (cacheData == nullptr) {
+        return;
+    }
+    uint8_t* dstBase = static_cast<uint8_t*>(gfxDstBuffer.virAddr);
+    uint32_t dstStride = gfxDstBuffer.stride;
+    uint32_t srcStride = static_cast<uint32_t>(cw) * 4;
+    uint8_t* cacheRow = cacheData;
+    uint8_t* fbRow = dstBase +
+        static_cast<uint32_t>(viewRect.GetTop()) * dstStride +
+        static_cast<uint32_t>(viewRect.GetLeft()) * 4;
+    uint32_t copyBytes = static_cast<uint32_t>(cw) * 4;
+    bool copyOk = true;
+    for (int16_t row = 0; row < ch; row++) {
+        if (memcpy_s(cacheRow, copyBytes, fbRow, copyBytes) != EOK) {
+            copyOk = false;
+            break;
+        }
+        cacheRow += srcStride;
+        fbRow += dstStride;
+    }
+    if (copyOk) {
+        CpuPixelBuffer* buffer = new CpuPixelBuffer(cacheData, cw, ch);
+        BlitCache::GetInstance().Put(srcPath_, cw, ch,
+            static_cast<uint8_t>(effOpa),
+            static_cast<uint8_t>(imageResizeMode_),
+            blurLevel_, algorithm_, buffer);
+        if (srcType == IMG_SRC_VARIABLE) {
+            image_.ReleaseDecodedData();
+        }
+    } else {
+        free(cacheData);
+    }
+}
+
+void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
+{
+    OpacityType opa = GetMixOpaScale();
+    BaseGfxEngine* baseGfxEngine = BaseGfxEngine::GetInstance();
+    baseGfxEngine->DrawRect(gfxDstBuffer, GetRect(), invalidatedArea, *style_, opa);
+    if ((imageHeight_ != 0) && (imageWidth_ != 0)) {
+        UpdateDrawTransMap();
+        Rect viewRect = GetContentRect();
+        Rect trunc(invalidatedArea);
+        if (trunc.Intersect(trunc, viewRect)) {
+            uint8_t srcType = image_.GetSrcType();
+            if ((srcType == IMG_SRC_FILE) || (srcType == IMG_SRC_VARIABLE)) {
+                OpacityType effOpa = DrawUtils::GetMixOpacity(opa, style_->imageOpa_);
+                if (!BlitCacheTryHit(gfxDstBuffer, viewRect, trunc, srcType, effOpa)) {
+                    Rect cordsTmp;
+                    cordsTmp.SetTop(viewRect.GetY());
+                    cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
+                    if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
+                        SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
+                    } else {
+                        DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
+                    }
+                    BlitCacheWriteBack(gfxDstBuffer, viewRect, trunc, srcType, effOpa);
+                }
+            }
+        }
+    }
+#if defined(GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG) && GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG
+    DrawGradientBackground(gfxDstBuffer, invalidatedArea);
+#endif
+}
+#else
+void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
+{
+    OpacityType opa = GetMixOpaScale();
+    BaseGfxEngine* baseGfxEngine = BaseGfxEngine::GetInstance();
+    baseGfxEngine->DrawRect(gfxDstBuffer, GetRect(), invalidatedArea, *style_, opa);
+    if ((imageHeight_ == 0) || (imageWidth_ == 0)) {
+        return;
+    }
+    UpdateDrawTransMap();
+    Rect viewRect = GetContentRect();
+    Rect trunc(invalidatedArea);
+    if (trunc.Intersect(trunc, viewRect)) {
+        uint8_t srcType = image_.GetSrcType();
+        if ((srcType == IMG_SRC_FILE) || (srcType == IMG_SRC_VARIABLE)) {
+            Rect cordsTmp;
+            cordsTmp.SetTop(viewRect.GetY());
+            cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
+
+            if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
+                SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
+            } else {
+                DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
+            }
+        }
+    }
+#if defined(GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG) && GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG
+    DrawGradientBackground(gfxDstBuffer, invalidatedArea);
+#endif // GRAPHIC_ENABLE_COMPONENT_GRADIENT_FLAG
 }
 #endif
 

@@ -355,6 +355,10 @@ private:
     void UpdateDrawTransMap(bool updateContentMatrix = false);
 #if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
     void UpdateSrcPath(const char* src);
+    bool BlitCacheTryHit(BufferInfo& gfxDstBuffer, const Rect& viewRect,
+                         const Rect& trunc, uint8_t srcType, OpacityType effOpa);
+    void BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewRect,
+                            const Rect& trunc, uint8_t srcType, OpacityType effOpa);
 #endif
     void AdjustScaleAndTranslate(Vector3<float>& scale, Vector3<int16_t>& translate,
                                  int16_t widgetWidth, int16_t widgetHeight) const;
