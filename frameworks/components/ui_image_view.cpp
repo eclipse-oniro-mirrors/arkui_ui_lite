@@ -669,7 +669,7 @@ void UIImageView::DrawImageWithTransform(BufferInfo& gfxDstBuffer, Rect& trunc, 
     int16_t paddingX = style_->paddingLeft_ * scaleMatrix[0][0];
     int16_t paddingY = style_->paddingTop_ * scaleMatrix[1][1];
     baseGfxEngine->DrawTransform(gfxDstBuffer, trunc, {paddingX, paddingY}, Color::Black(),
-                                 opaScale, *drawTransMap_, imageTranDataInfo);
+        opaScale, *drawTransMap_, imageTranDataInfo);
 }
 
 void UIImageView::SetCordsTmpRect(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect& trunc,

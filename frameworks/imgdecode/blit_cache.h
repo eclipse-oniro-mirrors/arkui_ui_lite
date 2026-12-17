@@ -130,16 +130,16 @@ public:
      * 未命中返回 nullptr（调用方走正常渲染后调 Put 写入缓存）。
      */
     RenderableBuffer* Get(const char* path, int16_t width, int16_t height,
-                          uint8_t opacity, uint8_t resizeMode,
-                          uint8_t blurLevel, uint8_t algorithm);
+        uint8_t opacity, uint8_t resizeMode,
+        uint8_t blurLevel, uint8_t algorithm);
 
     /*
      * 写入缓存（首次渲染后调用）。
      * BlitCache 接管 buffer 的所有权（LRU 淘汰时 delete）。
      */
     void Put(const char* path, int16_t width, int16_t height,
-             uint8_t opacity, uint8_t resizeMode,
-             uint8_t blurLevel, uint8_t algorithm, RenderableBuffer* buffer);
+        uint8_t opacity, uint8_t resizeMode,
+        uint8_t blurLevel, uint8_t algorithm, RenderableBuffer* buffer);
 
     /* 清空全部缓存 */
     void Clear();
@@ -176,6 +176,8 @@ private:
     /* 固定大小哈希表（避免动态分配），线性探测 */
     static constexpr uint16_t MAX_ENTRIES = 32;
     static constexpr uint32_t KEY_EMPTY = 0;
+    static constexpr uint32_t FNV_OFFSET_BASIS = 2166136261;
+    static constexpr uint32_t FNV_PRIME = 16777619;
 
     struct Slot {
         uint32_t key;      // 组合哈希
@@ -190,11 +192,11 @@ private:
     };
 
     uint32_t HashKey(const char* path, int16_t width, int16_t height,
-                     uint8_t opacity, uint8_t resizeMode,
-                     uint8_t blurLevel, uint8_t algorithm) const;
+        uint8_t opacity, uint8_t resizeMode,
+        uint8_t blurLevel, uint8_t algorithm) const;
     int16_t FindSlot(const char* path, int16_t width, int16_t height,
-                     uint8_t opacity, uint8_t resizeMode,
-                     uint8_t blurLevel, uint8_t algorithm) const;
+        uint8_t opacity, uint8_t resizeMode,
+        uint8_t blurLevel, uint8_t algorithm) const;
     int16_t FindEmptySlot() const;
     void EvictLRU();
     void RemoveSlot(int16_t index);
