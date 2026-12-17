@@ -247,6 +247,14 @@ bool Image::SetSrc(const ImageInfo* src)
     return true;
 }
 
+void Image::ReleaseDecodedData()
+{
+    if (mallocFlag_ && (imageInfo_ != nullptr) && (imageInfo_->data != nullptr)) {
+        UIFree(reinterpret_cast<void*>(const_cast<uint8_t*>(imageInfo_->data)));
+        const_cast<ImageInfo*>(imageInfo_)->data = nullptr;
+    }
+}
+
 bool Image::PreParse(const char *src)
 {
     if (src == nullptr) {
