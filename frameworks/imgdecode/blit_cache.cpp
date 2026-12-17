@@ -102,38 +102,38 @@ BlitCache::~BlitCache()
 }
 
 uint32_t BlitCache::HashKey(const char* path, int16_t width, int16_t height,
-                             uint8_t opacity, uint8_t resizeMode,
-                             uint8_t blurLevel, uint8_t algorithm) const
+    uint8_t opacity, uint8_t resizeMode,
+    uint8_t blurLevel, uint8_t algorithm) const
 {
     if (path == nullptr) {
         return KEY_EMPTY;
     }
     /* FNV-1a 风格哈希：path 字符串 + 几何/属性参数 */
-    uint32_t hash = 2166136261; // FNV offset basis
+    uint32_t hash = FNV_OFFSET_BASIS;
     while (*path != '\0') {
         hash ^= static_cast<uint32_t>(static_cast<uint8_t>(*path));
-        hash *= 16777619; // FNV prime
+        hash *= FNV_PRIME;
         path++;
     }
     hash ^= static_cast<uint32_t>(static_cast<uint16_t>(width));
-    hash *= 16777619;
+    hash *= FNV_PRIME;
     hash ^= static_cast<uint32_t>(static_cast<uint16_t>(height));
-    hash *= 16777619;
+    hash *= FNV_PRIME;
     hash ^= static_cast<uint32_t>(opacity);
-    hash *= 16777619;
+    hash *= FNV_PRIME;
     hash ^= static_cast<uint32_t>(resizeMode);
-    hash *= 16777619;
+    hash *= FNV_PRIME;
     hash ^= static_cast<uint32_t>(blurLevel);
-    hash *= 16777619;
+    hash *= FNV_PRIME;
     hash ^= static_cast<uint32_t>(algorithm);
-    hash *= 16777619;
+    hash *= FNV_PRIME;
     /* 避免与 KEY_EMPTY 冲突 */
     return (hash == KEY_EMPTY) ? 1 : hash;
 }
 
 int16_t BlitCache::FindSlot(const char* path, int16_t width, int16_t height,
-                              uint8_t opacity, uint8_t resizeMode,
-                              uint8_t blurLevel, uint8_t algorithm) const
+    uint8_t opacity, uint8_t resizeMode,
+    uint8_t blurLevel, uint8_t algorithm) const
 {
     uint32_t key = HashKey(path, width, height, opacity, resizeMode, blurLevel, algorithm);
     for (uint16_t i = 0; i < MAX_ENTRIES; i++) {
@@ -196,8 +196,8 @@ void BlitCache::EvictLRU()
 }
 
 RenderableBuffer* BlitCache::Get(const char* path, int16_t width, int16_t height,
-                                  uint8_t opacity, uint8_t resizeMode,
-                                  uint8_t blurLevel, uint8_t algorithm)
+    uint8_t opacity, uint8_t resizeMode,
+    uint8_t blurLevel, uint8_t algorithm)
 {
     if (path == nullptr) {
         return nullptr;
@@ -212,8 +212,8 @@ RenderableBuffer* BlitCache::Get(const char* path, int16_t width, int16_t height
 }
 
 void BlitCache::Put(const char* path, int16_t width, int16_t height,
-                     uint8_t opacity, uint8_t resizeMode,
-                     uint8_t blurLevel, uint8_t algorithm, RenderableBuffer* buffer)
+    uint8_t opacity, uint8_t resizeMode,
+    uint8_t blurLevel, uint8_t algorithm, RenderableBuffer* buffer)
 {
     if ((path == nullptr) || (buffer == nullptr)) {
         return;
