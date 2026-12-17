@@ -134,6 +134,21 @@ public:
     bool SetSrc(const ImageInfo* src);
 
     /**
+     * @brief Releases the decoded pixel data (imageInfo_->data) when the image
+     *        was decoded from a file path (mallocFlag_ == true).
+     *
+     *        Used by BlitCache: after the pre-rendered pixel cache is populated,
+     *        the original decoded copy is no longer needed and can be freed to
+     *        eliminate double-buffering. The ImageInfo struct, path_, and
+     *        srcType_ are retained so that a cache miss can re-decode via
+     *        SetSrc(path). Idempotent: no-op if data is already null or if the
+     *        image is an in-memory reference (mallocFlag_ == false).
+     *
+     * @since 5.0
+     */
+    void ReleaseDecodedData();
+
+    /**
      * @brief Parse file path
      *
      * @param src Indicates the pointer to the image information.

@@ -23,7 +23,9 @@
 #include "graphic_config.h"
 #include "gfx_utils/image_info.h"
 #include "gfx_utils/mem_api.h"
+#include "securec.h"
 #include "imgdecode/cache_manager.h"
+#include "imgdecode/blit_cache.h"
 #if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
 #include "gif_lib.h"
 #endif
@@ -264,6 +266,10 @@ UIImageView::~UIImageView()
 #if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
     RemoveAndStopGifAnimator();
 #endif
+    if (srcPath_ != nullptr) {
+        UIFree(reinterpret_cast<void*>(srcPath_));
+        srcPath_ = nullptr;
+    }
     if (drawTransMap_ != nullptr) {
         delete drawTransMap_;
         drawTransMap_ = nullptr;
@@ -460,6 +466,44 @@ void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
     if (trunc.Intersect(trunc, viewRect)) {
         uint8_t srcType = image_.GetSrcType();
         if ((srcType == IMG_SRC_FILE) || (srcType == IMG_SRC_VARIABLE)) {
+#if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
+            bool isGif = (gifImageAnimator_ != nullptr);
+#else
+            bool isGif = false;
+#endif
+            OpacityType effOpa = DrawUtils::GetMixOpacity(opa, style_->imageOpa_);
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
+            bool blitCacheable = (srcPath_ != nullptr) && !isGif &&
+                (viewRect.GetWidth() > 0) && (viewRect.GetHeight() > 0) &&
+                (transMap_ == nullptr || transMap_->IsInvalid()) &&
+                (effOpa == OPA_OPAQUE);
+#else
+            bool blitCacheable = false;
+#endif
+            if (blitCacheable) {
+                RenderableBuffer* cached = BlitCache::GetInstance().Get(
+                    srcPath_, viewRect.GetWidth(), viewRect.GetHeight(),
+                    static_cast<uint8_t>(effOpa),
+                    static_cast<uint8_t>(imageResizeMode_),
+                    blurLevel_, algorithm_);
+                if (cached != nullptr) {
+                    cached->BlitTo(gfxDstBuffer, viewRect, trunc);
+                    if (srcType == IMG_SRC_VARIABLE) {
+                        image_.ReleaseDecodedData();
+                    }
+                    if (srcType == IMG_SRC_FILE) {
+                        CacheManager::GetInstance().Close(srcPath_);
+                    }
+                    return;
+                }
+                if (srcType == IMG_SRC_VARIABLE) {
+                    const ImageInfo* info = image_.GetImageInfo();
+                    if ((info != nullptr) && (info->data == nullptr)) {
+                        image_.SetSrc(srcPath_);
+                    }
+                }
+            }
+
             Rect cordsTmp;
             cordsTmp.SetTop(viewRect.GetY());
             cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
@@ -468,6 +512,46 @@ void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
                 SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
             } else {
                 DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
+            }
+
+            if (blitCacheable &&
+                (trunc.GetLeft() <= viewRect.GetLeft()) && (trunc.GetRight() >= viewRect.GetRight()) &&
+                (trunc.GetTop() <= viewRect.GetTop()) && (trunc.GetBottom() >= viewRect.GetBottom())) {
+                int16_t cw = viewRect.GetWidth();
+                int16_t ch = viewRect.GetHeight();
+                uint8_t* cacheData = static_cast<uint8_t*>(malloc(
+                    static_cast<uint32_t>(cw) * ch * 4));
+                if (cacheData != nullptr) {
+                    uint8_t* dstBase = static_cast<uint8_t*>(gfxDstBuffer.virAddr);
+                    uint32_t dstStride = gfxDstBuffer.stride;
+                    uint32_t srcStride = static_cast<uint32_t>(cw) * 4;
+                    uint8_t* cacheRow = cacheData;
+                    uint8_t* fbRow = dstBase +
+                        static_cast<uint32_t>(viewRect.GetTop()) * dstStride +
+                        static_cast<uint32_t>(viewRect.GetLeft()) * 4;
+                    uint32_t copyBytes = static_cast<uint32_t>(cw) * 4;
+                    bool copyOk = true;
+                    for (int16_t row = 0; row < ch; row++) {
+                        if (memcpy_s(cacheRow, copyBytes, fbRow, copyBytes) != EOK) {
+                            copyOk = false;
+                            break;
+                        }
+                        cacheRow += srcStride;
+                        fbRow += dstStride;
+                    }
+                    if (copyOk) {
+                        CpuPixelBuffer* buffer = new CpuPixelBuffer(cacheData, cw, ch);
+                        BlitCache::GetInstance().Put(srcPath_, cw, ch,
+                            static_cast<uint8_t>(effOpa),
+                            static_cast<uint8_t>(imageResizeMode_),
+                            blurLevel_, algorithm_, buffer);
+                        if (srcType == IMG_SRC_VARIABLE) {
+                            image_.ReleaseDecodedData();
+                        }
+                    } else {
+                        free(cacheData);
+                    }
+                }
             }
         }
     }
@@ -506,7 +590,28 @@ void UIImageView::DrawImageWithTransform(BufferInfo& gfxDstBuffer, Rect& trunc, 
     int16_t paddingX = style_->paddingLeft_ * scaleMatrix[0][0];
     int16_t paddingY = style_->paddingTop_ * scaleMatrix[1][1];
     baseGfxEngine->DrawTransform(gfxDstBuffer, trunc, {paddingX, paddingY}, Color::Black(),
-                                 opaScale, *drawTransMap_, imageTranDataInfo);
+                                  opaScale, *drawTransMap_, imageTranDataInfo);
+}
+
+void UIImageView::UpdateSrcPath(const char* src)
+{
+    if (srcPath_ != nullptr) {
+        UIFree(reinterpret_cast<void*>(srcPath_));
+        srcPath_ = nullptr;
+    }
+    if (src == nullptr) {
+        return;
+    }
+    size_t strLen = strlen(src) + 1;
+    char* pathCopy = static_cast<char*>(UIMalloc(static_cast<uint32_t>(strLen)));
+    if (pathCopy == nullptr) {
+        return;
+    }
+    if (strcpy_s(pathCopy, strLen, src) != EOK) {
+        UIFree(reinterpret_cast<void*>(pathCopy));
+        return;
+    }
+    srcPath_ = pathCopy;
 }
 
 void UIImageView::SetCordsTmpRect(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect& trunc,
@@ -563,8 +668,13 @@ void UIImageView::SetSrc(const char* src)
     bool updated = image_.SetSrc(src);
 #endif
     if (!updated) {
+        /* Load failed: image_ content is invalid (srcType = UNKNOWN, nothing
+         * drawn). Drop srcPath_ too, otherwise BlitCache would blit the
+         * previous image's cached pixels. */
+        UpdateSrcPath(nullptr);
         return;
     }
+    UpdateSrcPath(src);
     needRefresh_ = true;
     if (autoEnable_ || (imageResizeMode_ != ImageResizeMode::NONE)) {
         UIImageView::ReMeasure();
@@ -603,6 +713,17 @@ void UIImageView::SetSrc(const ImageInfo* src)
         RemoveAndStopGifAnimator();
     }
     gifFrameFlag_ = false;
+#endif
+    /* In-memory image has no stable path identity: drop srcPath_ to disable
+     * BlitCache (a stale path key could collide with different content).
+     * GIF frames (gifFrameFlag_) keep the original path, but GIF rendering
+     * is excluded from BlitCache by the animator check anyway. */
+#if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
+    if (!gifFrameFlag_) {
+        UpdateSrcPath(nullptr);
+    }
+#else
+    UpdateSrcPath(nullptr);
 #endif
     bool updated = image_.SetSrc(src);
     if (!updated) {
