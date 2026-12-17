@@ -15,7 +15,6 @@
 
 #include "default_resource/check_box_res.h"
 #include "graphic_config.h"
-#include "draw/format_convert.h"
 namespace OHOS {
 #if defined(ENABLE_DEFAULT_CHECKBOX_IMAGE) && (ENABLE_DEFAULT_CHECKBOX_IMAGE == 1)
 const uint8_t CHECK_BOX_ON_MAP[] = {
@@ -1348,38 +1347,10 @@ const uint8_t CHECK_BOX_OFF_MAP[] = {
     0x00, 0x00, 0x00, 0x00,
 };
 
-#if ENABLE_IMAGE_RGB565_MODE
-constexpr uint16_t CHECK_BOX_SIZE = 56; // 56: check box width and height in pixels
-constexpr uint32_t CHECK_BOX_PIXEL_COUNT = CHECK_BOX_SIZE * CHECK_BOX_SIZE;
-static uint8_t g_checkBoxOnRGB565[CHECK_BOX_PIXEL_COUNT * PIXEL_BYTES_16BIT];
-static uint8_t g_checkBoxOffRGB565[CHECK_BOX_PIXEL_COUNT * PIXEL_BYTES_16BIT];
-static bool g_checkBoxRGB565Converted = false;
-
-static void EnsureCheckBoxConverted()
-{
-    if (!g_checkBoxRGB565Converted) {
-        ARGBConvertToRGB565(CHECK_BOX_ON_MAP, g_checkBoxOnRGB565, CHECK_BOX_PIXEL_COUNT);
-        ARGBConvertToRGB565(CHECK_BOX_OFF_MAP, g_checkBoxOffRGB565, CHECK_BOX_PIXEL_COUNT);
-        g_checkBoxRGB565Converted = true;
-    }
-}
-#endif
-
 ImageInfo g_checkBoxOn = {{0}};
 
 ImageInfo* GetCheckBoxOnInfo()
 {
-#if ENABLE_IMAGE_RGB565_MODE
-    EnsureCheckBoxConverted();
-    /* 56 : check box width */
-    g_checkBoxOn.header.width = 56;
-    /* 56 : check box height */
-    g_checkBoxOn.header.height = 56;
-    g_checkBoxOn.header.colorMode = RGB565;
-    /* 6272 : check box size in RGB565 */
-    g_checkBoxOn.dataSize = 6272;
-    g_checkBoxOn.data = g_checkBoxOnRGB565;
-#else
     /* 56 : check box width */
     g_checkBoxOn.header.width = 56;
     /* 56 : check box height */
@@ -1389,7 +1360,6 @@ ImageInfo* GetCheckBoxOnInfo()
     /* 12544 : check box size */
     g_checkBoxOn.dataSize = 12544;
     g_checkBoxOn.data = CHECK_BOX_ON_MAP;
-#endif
     return &g_checkBoxOn;
 }
 
@@ -1397,17 +1367,6 @@ ImageInfo g_checkBoxOff = {{0}};
 
 ImageInfo* GetCheckBoxOffInfo()
 {
-#if ENABLE_IMAGE_RGB565_MODE
-    EnsureCheckBoxConverted();
-    /* 56 : check box width */
-    g_checkBoxOff.header.width = 56;
-    /* 56 : check box height */
-    g_checkBoxOff.header.height = 56;
-    g_checkBoxOff.header.colorMode = RGB565;
-    /* 6272 : check box size in RGB565 */
-    g_checkBoxOff.dataSize = 6272;
-    g_checkBoxOff.data = g_checkBoxOffRGB565;
-#else
     /* 56 : check box width */
     g_checkBoxOff.header.width = 56;
     /* 56 : check box height */
@@ -1417,7 +1376,6 @@ ImageInfo* GetCheckBoxOffInfo()
     /* 12544 : check box size */
     g_checkBoxOff.dataSize = 12544;
     g_checkBoxOff.data = CHECK_BOX_OFF_MAP;
-#endif
     return &g_checkBoxOff;
 }
 #endif // ENABLE_DEFAULT_CHECKBOX_IMAGE

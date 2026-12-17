@@ -17,7 +17,6 @@
 
 #if defined(ENABLE_JPEG) && ENABLE_JPEG
 
-#include "draw/format_convert.h"
 #include "draw/draw_utils.h" // DrawUtils::GetPxSizeByColorMode
 #include "gfx_utils/graphic_log.h"
 #include "gfx_utils/mem_api.h"
@@ -148,40 +147,9 @@ RetCode JpegImgDecoder::GetHeader(ImgResDsc& dsc)
     JpegSession* session = static_cast<JpegSession*>(dsc.session);
     dsc.imgInfo.header.width = session->cinfo.output_width;
     dsc.imgInfo.header.height = session->cinfo.output_height;
-#if ENABLE_IMAGE_RGB565_MODE
-    dsc.imgInfo.header.colorMode = RGB565; // JPEG has no alpha, output RGB565 to halve memory
-#else
     dsc.imgInfo.header.colorMode = ARGB8888;
-#endif
 
     return RetCode::OK;
-}
-
-// Read scanlines from the decoder and convert them into the image cache format
-// (BGRA for ARGB8888, packed RGB565 when the 16-bit decode mode is enabled).
-static bool ConvertJpegScanlinesToCache(jpeg_decompress_struct* cinfo, JSAMPARRAY buffer, uint8_t* srcData,
-    uint16_t width, uint8_t pixelByteSize)
-{
-    uint32_t n = 0;
-    while (cinfo->output_scanline < cinfo->output_height) {
-        if (jpeg_read_scanlines(cinfo, buffer, 1) != 1) { // 1: read one line each time
-            GRAPHIC_LOGE("Decode jpeg image failed\n");
-            return false;
-        }
-#if ENABLE_IMAGE_RGB565_MODE
-        // Scanline is RGB byte order, convert to packed RGB565
-        RGBConvertToRGB565(buffer[0], srcData + n, width);
-        n += static_cast<uint32_t>(width) * pixelByteSize;
-#else
-        for (uint16_t x = 0; x < width * 3; x += 3) { // 3: color components per pixel
-            srcData[n++] = buffer[0][x + 2];          // 2: B channel
-            srcData[n++] = buffer[0][x + 1];          // 1: G channel
-            srcData[n++] = buffer[0][x + 0];          // 0: R channel
-            srcData[n++] = 255;                       // 255: set alpha channel
-        }
-#endif
-    }
-    return true;
 }
 
 RetCode JpegImgDecoder::ReadToCache(ImgResDsc& dsc)
@@ -204,7 +172,7 @@ RetCode JpegImgDecoder::ReadToCache(ImgResDsc& dsc)
         return RetCode::FAIL;
     }
 
-    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(dsc.imgInfo.header.colorMode) >> 3; // 3: Shift right 3 bits
+    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(ARGB8888) >> 3; // 3: Shift right 3 bits
     uint16_t width = session->cinfo.output_width;
     uint16_t height = session->cinfo.output_height;
     uint32_t dataSize = width * height * pixelByteSize;
@@ -224,8 +192,18 @@ RetCode JpegImgDecoder::ReadToCache(ImgResDsc& dsc)
         return RetCode::FAIL;
     }
 
-    if (!ConvertJpegScanlinesToCache(&(session->cinfo), buffer, srcData, width, pixelByteSize)) {
-        return RetCode::FAIL;
+    uint32_t n = 0;
+    while (session->cinfo.output_scanline < session->cinfo.output_height) {
+        if (jpeg_read_scanlines(&(session->cinfo), buffer, 1) != 1) { // 1: read one line each time
+            GRAPHIC_LOGE("Decode jpeg image failed\n");
+            return RetCode::FAIL;
+        }
+        for (uint16_t x = 0; x < width * 3; x += 3) { // 3: color components per pixel
+            srcData[n++] = buffer[0][x + 2];          // 2: B channel
+            srcData[n++] = buffer[0][x + 1];          // 1: G channel
+            srcData[n++] = buffer[0][x + 0];          // 0: R channel
+            srcData[n++] = 255;                       // 255: set alpha channel
+        }
     }
     DestroyDecoder(dsc);
     dsc.inCache = true;

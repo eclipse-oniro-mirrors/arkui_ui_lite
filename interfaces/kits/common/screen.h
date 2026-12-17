@@ -120,6 +120,7 @@ private:
     Screen() : adaptee_(nullptr) {}
     virtual ~Screen() {}
 
+    /* info.header.colorMode == RGB565 requests an RGB565 snapshot; otherwise ARGB8888. */
     bool SnapshotCurrentScreen(ImageInfo& info, bool needAlloc);
 
     ScreenSnapshotAdaptee* adaptee_;

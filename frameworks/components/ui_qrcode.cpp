@@ -16,9 +16,7 @@
 #include "components/ui_qrcode.h"
 #include "gfx_utils/graphic_log.h"
 #include "securec.h"
-#include "draw/format_convert.h"
 #include "engines/gfx/gfx_engine_manager.h"
-#include "graphic_config.h"
 #include "qrcode_generator.h"
 
 namespace OHOS {
@@ -181,11 +179,7 @@ void UIQrcode::SetQrcodeImageInfo()
     }
     imageInfo_.header.width = width;
     imageInfo_.header.height = height;
-#if ENABLE_IMAGE_RGB565_MODE
-    imageInfo_.header.colorMode = RGB565;
-#else
     imageInfo_.header.colorMode = ARGB8888;
-#endif
     width = BaseGfxEngine::GetInstance()->AlignImageWidth(width);
     imageInfo_.dataSize = width * imageInfo_.header.height * QRCODE_FACTOR_NUM;
     if (imageInfo_.data != nullptr) {
@@ -210,11 +204,7 @@ void UIQrcode::SetBarcodeImageInfo()
     }
     imageInfo_.header.width = width;
     imageInfo_.header.height = height;
-#if ENABLE_IMAGE_RGB565_MODE
-    imageInfo_.header.colorMode = RGB565;
-#else
     imageInfo_.header.colorMode = ARGB8888;
-#endif
     width = BaseGfxEngine::GetInstance()->AlignImageWidth(width);
     imageInfo_.dataSize = width * imageInfo_.header.height * QRCODE_FACTOR_NUM;
     if (imageInfo_.data != nullptr) {
@@ -273,18 +263,10 @@ void UIQrcode::FillQrCodeColor()
 void UIQrcode::FillQrCodeBackgroundColor()
 {
     uint8_t* initColorData = const_cast<uint8_t*>(imageInfo_.data);
-#if ENABLE_IMAGE_RGB565_MODE
-    uint16_t bgColor = static_cast<uint16_t>(((backgroundColor_.red >> 3) << 11) |   // 11: red offset in RGB565
-                                             ((backgroundColor_.green >> 2) << 5) |  // 5: green offset in RGB565
-                                             (backgroundColor_.blue >> 3));
-    *(initColorData + 0) = static_cast<uint8_t>(bgColor & 0xFF); // 0: low byte
-    *(initColorData + 1) = static_cast<uint8_t>((bgColor >> HIGH_BYTE_SHIFT) & 0xFF); // 1: high byte
-#else
     *(initColorData + 0) = backgroundColor_.blue;  // 0: B channel
     *(initColorData + 1) = backgroundColor_.green; // 1: G channel
     *(initColorData + 2) = backgroundColor_.red;   // 2: R channel
     *(initColorData + 3) = OPA_OPAQUE;             // 3: Alpha channel
-#endif
 
     uint32_t width = imageInfo_.header.width;
     width = BaseGfxEngine::GetInstance()->AlignImageWidth(width);
@@ -316,18 +298,10 @@ void UIQrcode::GetDestData(uint8_t* destData, int32_t outFilePixelPrescaler)
     for (int32_t x = 0; x < outFilePixelPrescaler; ++x) {
         uint8_t* tempData = destData + width * QRCODE_FACTOR_NUM * x;
         for (int32_t y = 0; y < outFilePixelPrescaler; ++y) {
-#if ENABLE_IMAGE_RGB565_MODE
-            uint16_t qrColor565 = static_cast<uint16_t>(((qrColor_.red >> 3) << 11) |   // 11: red offset in RGB565
-                                                        ((qrColor_.green >> 2) << 5) |  // 5: green offset in RGB565
-                                                        (qrColor_.blue >> 3));
-            *(tempData + 0) = static_cast<uint8_t>(qrColor565 & 0xFF); // 0: low byte
-            *(tempData + 1) = static_cast<uint8_t>((qrColor565 >> HIGH_BYTE_SHIFT) & 0xFF); // 1: high byte
-#else
             *(tempData + 0) = qrColor_.blue;  // 0: B channel
             *(tempData + 1) = qrColor_.green; // 1: G channel
             *(tempData + 2) = qrColor_.red;   // 2: R channel
             *(tempData + 3) = OPA_OPAQUE;     // 3: Alpha channel
-#endif
             tempData += QRCODE_FACTOR_NUM;
         }
     }
@@ -369,18 +343,10 @@ void UIQrcode::GetBarcodeDestData(uint8_t* destData, int32_t outFilePixelPrescal
     for (int32_t y = 0; y < height; ++y) {
         uint8_t* tempData = destData + static_cast<int64_t>(y) * width * QRCODE_FACTOR_NUM;
         for (int32_t x = 0; x < outFilePixelPrescaler; ++x) {
-#if ENABLE_IMAGE_RGB565_MODE
-            uint16_t qrColor565 = static_cast<uint16_t>(((qrColor_.red >> 3) << 11) |   // 11: red offset in RGB565
-                                                        ((qrColor_.green >> 2) << 5) |  // 5: green offset in RGB565
-                                                        (qrColor_.blue >> 3));
-            *(tempData + 0) = static_cast<uint8_t>(qrColor565 & 0xFF); // 0: low byte
-            *(tempData + 1) = static_cast<uint8_t>((qrColor565 >> HIGH_BYTE_SHIFT) & 0xFF); // 1: high byte
-#else
             *(tempData + 0) = qrColor_.blue;  // 0: B channel
             *(tempData + 1) = qrColor_.green; // 1: G channel
             *(tempData + 2) = qrColor_.red;   // 2: R channel
             *(tempData + 3) = OPA_OPAQUE;     // 3: Alpha channel
-#endif
             tempData += QRCODE_FACTOR_NUM;
         }
     }

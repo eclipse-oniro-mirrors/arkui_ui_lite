@@ -16,7 +16,6 @@
 #include "common/image.h"
 #include "common/image_decode_ability.h"
 #include "draw/draw_image.h"
-#include "draw/format_convert.h"
 #include "gfx_utils/file.h"
 #include "graphic_config.h"
 #include "gfx_utils/graphic_log.h"
@@ -305,6 +304,38 @@ void Image::DrawImage(BufferInfo& gfxDstBuffer,
     }
 }
 
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
+/* Bytes per pixel in 16-bit formats (RGB565 / ARGB4444) */
+constexpr uint8_t PIXEL_BYTES_16BIT = 2;
+/* Bit shift to extract the high byte of a 16-bit pixel */
+constexpr uint8_t HIGH_BYTE_SHIFT = 8;
+
+/* Convert RGB888 pixels (stored as R, G, B bytes) to packed RGB565. */
+static void RGBConvertToRGB565(const uint8_t* src, uint8_t* dst, uint32_t pixelCount)
+{
+    for (uint32_t i = 0; i < pixelCount; i++) {
+        uint16_t rgb565 = static_cast<uint16_t>(((src[i * 3 + 0] >> 3) << 11) | // 11: red offset in RGB565
+                                                ((src[i * 3 + 1] >> 2) << 5) |  // 5: green offset in RGB565
+                                                (src[i * 3 + 2] >> 3));
+        dst[i * PIXEL_BYTES_16BIT + 0] = static_cast<uint8_t>(rgb565 & 0xFF);                      // 0: low byte
+        dst[i * PIXEL_BYTES_16BIT + 1] = static_cast<uint8_t>((rgb565 >> HIGH_BYTE_SHIFT) & 0xFF); // 1: high byte
+    }
+}
+
+/* Convert RGBA pixels (stored as R, G, B, A bytes) to packed ARGB4444: A(4) R(4) G(4) B(4). */
+static void RGBAConvertToARGB4444(const uint8_t* src, uint8_t* dst, uint32_t pixelCount)
+{
+    for (uint32_t i = 0; i < pixelCount; i++) {
+        uint16_t argb4444 = static_cast<uint16_t>(((src[i * 4 + 3] >> 4) << 12) | // 12: alpha offset in ARGB4444
+                                                  ((src[i * 4 + 0] >> 4) << 8) |  // 8: red offset in ARGB4444
+                                                  ((src[i * 4 + 1] >> 4) << 4) |  // 4: green offset in ARGB4444
+                                                  (src[i * 4 + 2] >> 4));
+        dst[i * PIXEL_BYTES_16BIT + 0] = static_cast<uint8_t>(argb4444 & 0xFF);                      // 0: low byte
+        dst[i * PIXEL_BYTES_16BIT + 1] = static_cast<uint8_t>((argb4444 >> HIGH_BYTE_SHIFT) & 0xFF); // 1: high byte
+    }
+}
+#endif
+
 #if ENABLE_PNG && (!CACHE_JPEG_AND_PNG)
 static inline void FreePngBytep(png_bytep** rowPointer, uint16_t size)
 {
@@ -360,7 +391,7 @@ void Image::ApplyEdgeSmooth(uint8_t* srcData, uint16_t width, uint16_t height, u
  * channel (or a tRNS chunk), otherwise RGB565, halving image memory. */
 static ColorMode GetPngColorMode(png_structp png, png_infop info, uint8_t colorType)
 {
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
     bool hasAlpha = (colorType & PNG_COLOR_MASK_ALPHA) || png_get_valid(png, info, PNG_INFO_tRNS);
     return hasAlpha ? ARGB4444 : RGB565;
 #else
@@ -368,7 +399,7 @@ static ColorMode GetPngColorMode(png_structp png, png_infop info, uint8_t colorT
 #endif
 }
 
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
 /* Convert decoded PNG rows to packed 16-bit data: RGB rows to RGB565, RGBA rows to ARGB4444. */
 static void ConvertPngRowsTo16Bit(png_bytep* rowPointer, uint8_t* srcData,
                                   uint16_t width, uint16_t height, ColorMode colorMode)
@@ -409,7 +440,7 @@ static void ConfigPngTransforms(png_structp png, png_infop info,
     if (png_get_valid(png, info, PNG_INFO_tRNS)) {
         png_set_tRNS_to_alpha(png);
     }
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
     if (colorMode == ARGB4444) {
         if (!(colorType & PNG_COLOR_MASK_ALPHA)) {
             png_set_add_alpha(png, 0xFF, PNG_FILLER_AFTER);
@@ -479,7 +510,7 @@ bool Image::SetPNGSrc(const char* src)
         UIFree(imgInfo);
         return false;
     }
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
     ConvertPngRowsTo16Bit(rowPointer, srcData, width, height, colorMode);
 #else
     uint32_t n = 0;
@@ -531,21 +562,20 @@ bool Image::SetJPEGSrc(const char* src)
     jpeg_read_header(&cinfo, TRUE);
     jpeg_start_decompress(&cinfo);
 
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
     // JPEG has no alpha channel, output RGB565 to halve image memory
     ColorMode colorMode = RGB565;
+    // Stride must match the JPEG decoder row output: RGB, three bytes per pixel
+    uint16_t rowStride = cinfo.output_width * 3; // 3: bytes per pixel of JPEG output
 #else
     ColorMode colorMode = ARGB8888;
+    // Stride matches the ARGB8888 target pixel byte size
+    uint16_t rowStride = cinfo.output_width * (DrawUtils::GetPxSizeByColorMode(ARGB8888) >> 3); // 3: Shift right 3 bits
 #endif
     uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(colorMode) >> 3; // 3: Shift right 3 bits
     uint16_t width = cinfo.output_width;
     uint16_t height = cinfo.output_height;
     uint32_t dataSize = width * height * pixelByteSize;
-#if ENABLE_IMAGE_RGB565_MODE
-    uint16_t rowStride = cinfo.output_width * 3; // 3: JPEG decode outputs RGB, three bytes per pixel
-#else
-    uint16_t rowStride = cinfo.output_width * pixelByteSize;
-#endif
     JSAMPARRAY buffer = (*cinfo.mem->alloc_sarray)(reinterpret_cast<j_common_ptr>(&cinfo), JPOOL_IMAGE, rowStride,
                                                    1); // 1: one-row-high array
     ImageInfo* imgInfo = static_cast<ImageInfo*>(UIMalloc(sizeof(ImageInfo)));
@@ -566,14 +596,10 @@ bool Image::SetJPEGSrc(const char* src)
     uint32_t n = 0;
     while (cinfo.output_scanline < cinfo.output_height) {
         jpeg_read_scanlines(&cinfo, buffer, 1); // 1: read one line each time
-#if ENABLE_IMAGE_RGB565_MODE
-        for (uint16_t x = 0; x < width * 3; x += 3) { // 3: color components per pixel
-            uint16_t rgb565 = static_cast<uint16_t>(((buffer[0][x] >> 3) << 11) |     // 11: red offset in RGB565
-                                                    ((buffer[0][x + 1] >> 2) << 5) |  // 5: green offset in RGB565
-                                                    (buffer[0][x + 2] >> 3));
-            srcData[n++] = static_cast<uint8_t>(rgb565 & 0xFF);
-            srcData[n++] = static_cast<uint8_t>((rgb565 >> HIGH_BYTE_SHIFT) & 0xFF);
-        }
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
+        // Convert one RGB scanline to packed RGB565
+        RGBConvertToRGB565(buffer[0], srcData + n, width);
+        n += static_cast<uint32_t>(width) * PIXEL_BYTES_16BIT;
 #else
         for (uint16_t x = 0; x < width * 3; x += 3) { // 3: color components per pixel
             srcData[n++] = buffer[0][x + 2];          // 2: B channel

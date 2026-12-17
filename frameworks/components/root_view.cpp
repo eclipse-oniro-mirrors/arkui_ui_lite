@@ -878,7 +878,7 @@ bool RootView::FindSubView(const UIView& parentView, const UIView* subView)
     return false;
 }
 
-void RootView::InitMapBufferInfo(BufferInfo* bufferInfo)
+void RootView::InitMapBufferInfo(BufferInfo* bufferInfo, ColorMode mode)
 {
     dc_.mapBufferInfo = new BufferInfo();
     if (dc_.mapBufferInfo == nullptr) {
@@ -890,7 +890,9 @@ void RootView::InitMapBufferInfo(BufferInfo* bufferInfo)
         dc_.mapBufferInfo = nullptr;
         return;
     }
-    dc_.mapBufferInfo->mode = dc_.bufferInfo->mode; // Keep the same mode as frame buffer
+    /* The map buffer format is decoupled from the frame buffer: the caller picks it
+     * via the mode parameter (ARGB8888 by default, RGB565 for RGB565 screens). */
+    dc_.mapBufferInfo->mode = mode;
     dc_.mapBufferInfo->stride = dc_.mapBufferInfo->width * (DrawUtils::GetPxSizeByColorMode(dc_.mapBufferInfo->mode) >>
                                                             3); // 3: Shift right 3 bits
 

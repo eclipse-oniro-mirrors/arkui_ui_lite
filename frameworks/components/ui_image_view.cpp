@@ -18,7 +18,6 @@
 #include "common/typed_text.h"
 #include "draw/draw_image.h"
 #include "draw/draw_label.h"
-#include "draw/format_convert.h"
 #include "engines/gfx/gfx_engine_manager.h"
 #include "gfx_utils/file.h"
 #include "graphic_config.h"
@@ -94,7 +93,7 @@ void GifImageAnimator::OpenGifFile(const char* src)
     }
     DGifSlurp(gifFileType);
     /* 3 : when change single pixel to byte, the buffer should divided by 8, equal to shift right 3 bits. */
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
     uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(RGB565) >> 3;
 #else
     uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(ARGB8888) >> 3;
@@ -172,7 +171,7 @@ uint32_t GifImageAnimator::SetGifFrame(GifFileType* gifFileType, int32_t imageIn
     ImageInfo gifFrame;
     gifFrame.header.width = gifFileType->SWidth;
     gifFrame.header.height = gifFileType->SHeight;
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
     gifFrame.header.colorMode = RGB565;
 #else
     gifFrame.header.colorMode = ARGB8888;
@@ -215,7 +214,7 @@ void GifImageAnimator::DealGifImageData(const GifFileType* gifFileType,
                     transparentColor = false;
                 }
             }
-#if ENABLE_IMAGE_RGB565_MODE
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
             if (transparentColor) {
                 index += 2; // 2: skip RGB565 pixel, keep last frame color
             } else {
@@ -225,7 +224,7 @@ void GifImageAnimator::DealGifImageData(const GifFileType* gifFileType,
                                                         ((gifColorType->Green >> 2) << 5) | // 5: green offset
                                                         (gifColorType->Blue >> 3));
                 gifImageData_[index++] = static_cast<uint8_t>(rgb565 & 0xFF);
-                gifImageData_[index++] = static_cast<uint8_t>((rgb565 >> HIGH_BYTE_SHIFT) & 0xFF);
+                gifImageData_[index++] = static_cast<uint8_t>((rgb565 >> 8) & 0xFF); // 8: high byte
             }
 #else
             if (transparentColor) {

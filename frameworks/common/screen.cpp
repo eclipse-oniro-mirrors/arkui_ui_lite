@@ -68,7 +68,13 @@ bool Screen::SnapshotCurrentScreen(ImageInfo& info, bool needAlloc)
     }
     uint16_t screenWidth = baseGfxEngine->GetFBBufferInfo()->width;
     uint16_t screenHeight = baseGfxEngine->GetScreenHeight();
-    info.header.colorMode = bufferInfo->mode;
+    /* The snapshot color mode is decided by the caller via info.header.colorMode:
+     * RGB565 is honored, any other value falls back to ARGB8888 (default). */
+    ColorMode snapshotMode = ARGB8888;
+    if (static_cast<ColorMode>(info.header.colorMode) == RGB565) {
+        snapshotMode = RGB565;
+    }
+    info.header.colorMode = snapshotMode;
     uint32_t dataSize = screenWidth * screenHeight * DrawUtils::GetByteSizeByColorMode(info.header.colorMode);
     if (needAlloc) {
         info.dataSize = dataSize;
@@ -94,11 +100,10 @@ bool Screen::SnapshotCurrentScreen(ImageInfo& info, bool needAlloc)
 
     BufferInfo dstBufferInfo;
     dstBufferInfo.rect = screenRect;
-    dstBufferInfo.mode = bufferInfo->mode;
+    dstBufferInfo.mode = info.header.colorMode;
     dstBufferInfo.color = 0x44;
     dstBufferInfo.phyAddr = dstBufferInfo.virAddr = static_cast<void*>(const_cast<uint8_t*>(info.data));
-    // 3: Shift right 3 bits
-    dstBufferInfo.stride = screenWidth * (DrawUtils::GetPxSizeByColorMode(bufferInfo->mode) >> 3);
+    dstBufferInfo.stride = screenWidth * DrawUtils::GetByteSizeByColorMode(dstBufferInfo.mode);
     dstBufferInfo.width = screenWidth;
     dstBufferInfo.height = screenHeight;
 
