@@ -100,7 +100,7 @@ bool Screen::SnapshotCurrentScreen(ImageInfo& info, bool needAlloc)
 
     BufferInfo dstBufferInfo;
     dstBufferInfo.rect = screenRect;
-    dstBufferInfo.mode = info.header.colorMode;
+    dstBufferInfo.mode = static_cast<ColorMode>(info.header.colorMode);
     dstBufferInfo.color = 0x44;
     dstBufferInfo.phyAddr = dstBufferInfo.virAddr = static_cast<void*>(const_cast<uint8_t*>(info.data));
     dstBufferInfo.stride = screenWidth * DrawUtils::GetByteSizeByColorMode(dstBufferInfo.mode);
