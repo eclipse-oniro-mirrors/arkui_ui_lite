@@ -341,13 +341,9 @@ protected:
 
 private:
     void ReMeasure() override;
-    /**
-     * @brief File path copy for BlitCache key. PNG/JPEG images are decoded
-     *        in-memory by Image (IMG_SRC_VARIABLE) and do not keep path_,
-     *        so UIImageView keeps its own copy. Null for in-memory images
-     *        (SetSrc(ImageInfo*)), which disables BlitCache.
-     */
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
     char* srcPath_ = nullptr;
+#endif
 #if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
     friend class GifImageAnimator;
     void AddAndStartGifAnimator();
@@ -357,7 +353,9 @@ private:
 #endif
     void UpdateContentMatrix();
     void UpdateDrawTransMap(bool updateContentMatrix = false);
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
     void UpdateSrcPath(const char* src);
+#endif
     void AdjustScaleAndTranslate(Vector3<float>& scale, Vector3<int16_t>& translate,
                                  int16_t widgetWidth, int16_t widgetHeight) const;
     void SetCordsTmpRect(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect& trunc, Rect& cordsTmp, OpacityType opa);

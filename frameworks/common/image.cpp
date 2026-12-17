@@ -256,6 +256,7 @@ bool Image::SetSrc(const ImageInfo* src)
     return true;
 }
 
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
 void Image::ReleaseDecodedData()
 {
     if (mallocFlag_ && (imageInfo_ != nullptr) && (imageInfo_->data != nullptr)) {
@@ -263,6 +264,7 @@ void Image::ReleaseDecodedData()
         const_cast<ImageInfo*>(imageInfo_)->data = nullptr;
     }
 }
+#endif
 
 bool Image::PreParse(const char *src)
 {
