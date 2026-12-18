@@ -359,6 +359,8 @@ private:
                          const Rect& trunc, uint8_t srcType, OpacityType effOpa);
     void BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewRect,
                             const Rect& trunc, uint8_t srcType, OpacityType effOpa);
+    void DrawImageWithBlitCache(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect& trunc,
+                                uint8_t srcType, OpacityType opa);
 #endif
     void AdjustScaleAndTranslate(Vector3<float>& scale, Vector3<int16_t>& translate,
                                  int16_t widgetWidth, int16_t widgetHeight) const;

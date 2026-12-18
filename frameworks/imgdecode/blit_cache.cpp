@@ -41,7 +41,7 @@ void CpuPixelBuffer::BlitTo(BufferInfo& dst, const Rect& pos, const Rect& mask)
         return;
     }
 
-    /* 有效区域 = 缓存内容屏幕位置 ∩ 重绘区域 ∩ framebuffer 边界 */
+    /* Valid region = cached content screen position ∩ repaint area ∩ framebuffer bounds */
     Rect clip;
     clip.Intersect(pos, mask);
     Rect fbRect(0, 0, dst.rect.GetWidth() - 1, dst.rect.GetHeight() - 1);
@@ -51,10 +51,10 @@ void CpuPixelBuffer::BlitTo(BufferInfo& dst, const Rect& pos, const Rect& mask)
     }
 
     /*
-     * 行级 memcpy：将预渲染像素拷贝到 framebuffer。
-     * 源 buffer 紧凑存储（stride = width * 4），缓存内容起点对应
-     * 屏幕坐标 pos 左上角，clip 区域映射回缓存内坐标。
-     * ARM NEON 下 memcpy 自动向量化，接近理论带宽。
+     * Row-level memcpy: copy pre-rendered pixels to the framebuffer.
+     * Source buffer is tightly packed (stride = width * 4), cache content
+     * origin maps to screen position pos top-left, clip region maps back
+     * to in-cache coordinates. ARM NEON auto-vectorizes memcpy.
      */
     uint8_t* dstBase = static_cast<uint8_t*>(dst.virAddr);
     uint32_t dstStride = dst.stride;
@@ -108,7 +108,7 @@ uint32_t BlitCache::HashKey(const char* path, int16_t width, int16_t height,
     if (path == nullptr) {
         return KEY_EMPTY;
     }
-    /* FNV-1a 风格哈希：path 字符串 + 几何/属性参数 */
+    /* FNV-1a style hash: path string + geometry/attribute parameters */
     uint32_t hash = FNV_OFFSET_BASIS;
     while (*path != '\0') {
         hash ^= static_cast<uint32_t>(static_cast<uint8_t>(*path));
@@ -127,7 +127,7 @@ uint32_t BlitCache::HashKey(const char* path, int16_t width, int16_t height,
     hash *= FNV_PRIME;
     hash ^= static_cast<uint32_t>(algorithm);
     hash *= FNV_PRIME;
-    /* 避免与 KEY_EMPTY 冲突 */
+    /* Avoid collision with KEY_EMPTY */
     return (hash == KEY_EMPTY) ? 1 : hash;
 }
 
@@ -181,7 +181,7 @@ void BlitCache::RemoveSlot(int16_t index)
 
 void BlitCache::EvictLRU()
 {
-    /* 找到 lastUsed_ 最小的非空槽位并淘汰 */
+    /* Find and evict the non-empty slot with the smallest lastUsed_ */
     int16_t oldest = -1;
     uint32_t minUsed = 0xFFFFFFFF;
     for (uint16_t i = 0; i < MAX_ENTRIES; i++) {
@@ -219,11 +219,11 @@ void BlitCache::Put(const char* path, int16_t width, int16_t height,
         return;
     }
 
-    /* path 副本：调用方（Image::path_）可能在 SetSrc/析构时释放原指针 */
+    /* path copy: caller (Image::path_) may free the original pointer on SetSrc/destruction */
     size_t pathLen = strlen(path) + 1;
     char* pathCopy = static_cast<char*>(malloc(pathLen));
     if (pathCopy == nullptr) {
-        delete buffer; // 无法建 key，放弃缓存
+        delete buffer; // cannot build key, discard cache entry
         return;
     }
     if (strcpy_s(pathCopy, pathLen, path) != EOK) {
@@ -232,17 +232,17 @@ void BlitCache::Put(const char* path, int16_t width, int16_t height,
         return;
     }
 
-    /* 已存在则替换 */
+    /* Replace if already exists */
     int16_t index = FindSlot(path, width, height, opacity, resizeMode, blurLevel, algorithm);
     if (index >= 0) {
         RemoveSlot(index);
     }
 
-    /* 找空槽；无空槽或超配额则 LRU 淘汰 */
+    /* Find empty slot; evict LRU if no slot or quota exceeded */
     index = FindEmptySlot();
     while (index < 0 || totalBytes_ + buffer->GetSizeInBytes() > maxBytes_) {
         if (count_ == 0) {
-            /* 配额不足以容纳单个条目，直接释放不缓存 */
+            /* Quota insufficient for a single entry, free without caching */
             if (totalBytes_ + buffer->GetSizeInBytes() > maxBytes_) {
                 free(pathCopy);
                 delete buffer;
