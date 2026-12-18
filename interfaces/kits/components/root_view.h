@@ -311,7 +311,7 @@ private:
     UIView* GetTopUIView(const Rect& rect);
     void InitDrawContext();
     void DestroyDrawContext();
-    void InitMapBufferInfo(BufferInfo* bufferInfo);
+    void InitMapBufferInfo(BufferInfo* bufferInfo, ColorMode mode = ARGB8888);
     void DestroyMapBufferInfo();
     void BlitMapBuffer(Rect& curViewRect, TransformMap& transMap, const Rect& invalidatedArea);
     void ClearMapBuffer();

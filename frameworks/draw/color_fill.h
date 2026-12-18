@@ -55,23 +55,23 @@ namespace OHOS {
 
 #if defined(ENABLE_FIXED_POINT) && ENABLE_FIXED_POINT
 #define COLOR_BLEND_RGBA(r1, g1, b1, a1, r2, g2, b2, a2)                                                      \
-    const uint16_t Alpha3 = 65025 - (OPA_OPAQUE - (a1)) * (OPA_OPAQUE - (a2));                                \
-    if ( Alpha3 != 0 )                                                                                             \
+    const uint16_t alpha3 = 65025 - (OPA_OPAQUE - (a1)) * (OPA_OPAQUE - (a2));                                \
+    if ( alpha3 != 0 )                                                                                             \
     {                                                                                                         \
-        (r1) = static_cast<uint8_t>(((a2) * (r2) * OPA_OPAQUE + (OPA_OPAQUE - (a2)) * (a1) * (r1)) / Alpha3); \
-        (g1) = static_cast<uint8_t>(((a2) * (g2) * OPA_OPAQUE + (OPA_OPAQUE - (a2)) * (a1) * (g1)) / Alpha3); \
-        (b1) = static_cast<uint8_t>(((a2) * (b2) * OPA_OPAQUE + (OPA_OPAQUE - (a2)) * (a1) * (b1)) / Alpha3); \
-        (a1) = static_cast<uint8_t>(Alpha3 / OPA_OPAQUE);                                                     \
+        (r1) = static_cast<uint8_t>(((a2) * (r2) * OPA_OPAQUE + (OPA_OPAQUE - (a2)) * (a1) * (r1)) / alpha3); \
+        (g1) = static_cast<uint8_t>(((a2) * (g2) * OPA_OPAQUE + (OPA_OPAQUE - (a2)) * (a1) * (g1)) / alpha3); \
+        (b1) = static_cast<uint8_t>(((a2) * (b2) * OPA_OPAQUE + (OPA_OPAQUE - (a2)) * (a1) * (b1)) / alpha3); \
+        (a1) = static_cast<uint8_t>(alpha3 / OPA_OPAQUE);                                                     \
     }
 #else
 #define COLOR_BLEND_RGBA(r1, g1, b1, a1, r2, g2, b2, a2)                                  \
-    const float Alpha1 = static_cast<float>(a1) / OPA_OPAQUE;                             \
-    const float Alpha2 = static_cast<float>(a2) / OPA_OPAQUE;                             \
-    const float Alpha3 = 1 - (1 - Alpha1) * (1 - Alpha2);                                 \
-    (r1) = static_cast<uint8_t>((Alpha2 * (r2) + (1 - Alpha2) * Alpha1 * (r1)) / Alpha3); \
-    (g1) = static_cast<uint8_t>((Alpha2 * (g2) + (1 - Alpha2) * Alpha1 * (g1)) / Alpha3); \
-    (b1) = static_cast<uint8_t>((Alpha2 * (b2) + (1 - Alpha2) * Alpha1 * (b1)) / Alpha3); \
-    (a1) = static_cast<uint8_t>(Alpha3 * OPA_OPAQUE)
+    const float alpha1 = static_cast<float>(a1) / OPA_OPAQUE;                             \
+    const float alpha2 = static_cast<float>(a2) / OPA_OPAQUE;                             \
+    const float alpha3 = 1 - (1 - alpha1) * (1 - alpha2);                                 \
+    (r1) = static_cast<uint8_t>((alpha2 * (r2) + (1 - alpha2) * alpha1 * (r1)) / alpha3); \
+    (g1) = static_cast<uint8_t>((alpha2 * (g2) + (1 - alpha2) * alpha1 * (g1)) / alpha3); \
+    (b1) = static_cast<uint8_t>((alpha2 * (b2) + (1 - alpha2) * alpha1 * (b1)) / alpha3); \
+    (a1) = static_cast<uint8_t>(alpha3 * OPA_OPAQUE)
 #endif
 
 #define COLOR_BLEND_XRGB(r1, g1, b1, a1, r2, g2, b2, a2)                               \
@@ -100,6 +100,13 @@ namespace OHOS {
             Color16* sTmp = reinterpret_cast<Color16*>(s);                                                          \
             COLOR_BLEND_RGBA(p->red, p->green, p->blue, p->alpha, (sTmp->red) << 3, (sTmp->green) << 2,             \
                              (sTmp->blue) << 3, a);                                                                 \
+        } else if ((sm) == ARGB4444) {                                                                              \
+            uint16_t sVal = *reinterpret_cast<uint16_t*>(s);                                                        \
+            uint8_t r = ((sVal >> 8) & 0x0F) << 4;                                                                  \
+            uint8_t g = ((sVal >> 4) & 0x0F) << 4;                                                                  \
+            uint8_t b = (sVal & 0x0F) << 4;                                                                         \
+            uint8_t alpha = (((sVal >> 12) & 0x0F) * (a)) / 0x0F;                                                   \
+            COLOR_BLEND_RGBA(p->red, p->green, p->blue, p->alpha, r, g, b, alpha);                                  \
         }                                                                                                           \
     } else if ((dm) == XRGB8888) {                                                                                  \
         Color32* p = reinterpret_cast<Color32*>(d);                                                                 \
@@ -114,6 +121,13 @@ namespace OHOS {
             Color16* sTmp = reinterpret_cast<Color16*>(s);                                                          \
             COLOR_BLEND_XRGB(p->red, p->green, p->blue, p->alpha, (sTmp->red) << 3, (sTmp->green) << 2,             \
                              (sTmp->blue) << 3, a);                                                                 \
+        } else if ((sm) == ARGB4444) {                                                                              \
+            uint16_t sVal = *reinterpret_cast<uint16_t*>(s);                                                        \
+            uint8_t r = ((sVal >> 8) & 0x0F) << 4;                                                                  \
+            uint8_t g = ((sVal >> 4) & 0x0F) << 4;                                                                  \
+            uint8_t b = (sVal & 0x0F) << 4;                                                                         \
+            uint8_t alpha = (((sVal >> 12) & 0x0F) * (a)) / 0x0F;                                                   \
+            COLOR_BLEND_XRGB(p->red, p->green, p->blue, p->alpha, r, g, b, alpha);                                  \
         }                                                                                                           \
     } else if ((dm) == RGB888) {                                                                                    \
         Color24* p = reinterpret_cast<Color24*>(d);                                                                 \
@@ -127,6 +141,13 @@ namespace OHOS {
         } else if ((sm) == RGB565) {                                                                                \
             Color16* sTmp = reinterpret_cast<Color16*>(s);                                                          \
             COLOR_BLEND_RGB(p->red, p->green, p->blue, (sTmp->red) << 3, (sTmp->green) << 2, (sTmp->blue) << 3, a); \
+        } else if ((sm) == ARGB4444) {                                                                              \
+            uint16_t sVal = *reinterpret_cast<uint16_t*>(s);                                                        \
+            uint8_t r = ((sVal >> 8) & 0x0F) << 4;                                                                  \
+            uint8_t g = ((sVal >> 4) & 0x0F) << 4;                                                                  \
+            uint8_t b = (sVal & 0x0F) << 4;                                                                         \
+            uint8_t alpha = (((sVal >> 12) & 0x0F) * (a)) / 0x0F;                                                   \
+            COLOR_BLEND_RGB(p->red, p->green, p->blue, r, g, b, alpha);                                             \
         }                                                                                                           \
     } else if ((dm) == RGB565) {                                                                                    \
         Color16* p = reinterpret_cast<Color16*>(d);                                                                 \
@@ -141,6 +162,13 @@ namespace OHOS {
         } else if ((sm) == RGB565) {                                                                                \
             Color16* sTmp = reinterpret_cast<Color16*>(s);                                                          \
             COLOR_BLEND_RGB(p->red, p->green, p->blue, sTmp->red, sTmp->green, sTmp->blue, a);                      \
+        } else if ((sm) == ARGB4444) {                                                                              \
+            uint16_t sVal = *reinterpret_cast<uint16_t*>(s);                                                        \
+            uint8_t r = ((sVal >> 8) & 0x0F) << 4;                                                                  \
+            uint8_t g = ((sVal >> 4) & 0x0F) << 4;                                                                  \
+            uint8_t b = (sVal & 0x0F) << 4;                                                                         \
+            uint8_t alpha = (((sVal >> 12) & 0x0F) * (a)) / 0x0F;                                                   \
+            COLOR_BLEND_RGB(p->red, p->green, p->blue, r >> 3, g >> 2, b >> 3, alpha);                              \
         }                                                                                                           \
     } else {                                                                                                        \
         ASSERT(0);                                                                                                  \

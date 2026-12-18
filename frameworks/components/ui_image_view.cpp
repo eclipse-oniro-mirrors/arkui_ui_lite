@@ -20,6 +20,7 @@
 #include "draw/draw_label.h"
 #include "engines/gfx/gfx_engine_manager.h"
 #include "gfx_utils/file.h"
+#include "graphic_config.h"
 #include "gfx_utils/image_info.h"
 #include "gfx_utils/mem_api.h"
 #include "imgdecode/cache_manager.h"
@@ -92,7 +93,11 @@ void GifImageAnimator::OpenGifFile(const char* src)
     }
     DGifSlurp(gifFileType);
     /* 3 : when change single pixel to byte, the buffer should divided by 8, equal to shift right 3 bits. */
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
+    uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(RGB565) >> 3;
+#else
     uint8_t pixelByteSize = DrawUtils::GetPxSizeByColorMode(ARGB8888) >> 3;
+#endif
     gifDataSize_ = gifFileType->SWidth * gifFileType->SHeight * pixelByteSize;
     gifImageData_ = static_cast<uint8_t*>(UIMalloc(gifDataSize_));
     if (gifImageData_ == nullptr) {
@@ -166,7 +171,11 @@ uint32_t GifImageAnimator::SetGifFrame(GifFileType* gifFileType, int32_t imageIn
     ImageInfo gifFrame;
     gifFrame.header.width = gifFileType->SWidth;
     gifFrame.header.height = gifFileType->SHeight;
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
+    gifFrame.header.colorMode = RGB565;
+#else
     gifFrame.header.colorMode = ARGB8888;
+#endif
     gifFrame.dataSize = gifDataSize_;
     gifFrame.data = gifImageData_;
     imageView->SetSrc(&gifFrame);
@@ -205,6 +214,19 @@ void GifImageAnimator::DealGifImageData(const GifFileType* gifFileType,
                     transparentColor = false;
                 }
             }
+#if ENABLE_IMAGE_RGB565_OR_ARGB4444
+            if (transparentColor) {
+                index += 2; // 2: skip RGB565 pixel, keep last frame color
+            } else {
+                gifColorType = &colorMap->Colors[colorIndex];
+                // Convert 8-bit RGB from GIF palette to packed RGB565
+                uint16_t rgb565 = static_cast<uint16_t>(((gifColorType->Red >> 3) << 11) | // 11: red offset
+                                                        ((gifColorType->Green >> 2) << 5) | // 5: green offset
+                                                        (gifColorType->Blue >> 3));
+                gifImageData_[index++] = static_cast<uint8_t>(rgb565 & 0xFF);
+                gifImageData_[index++] = static_cast<uint8_t>((rgb565 >> 8) & 0xFF); // 8: high byte
+            }
+#else
             if (transparentColor) {
                 index += 4; // 4: skip color index, keep last frame color
             } else {
@@ -214,6 +236,7 @@ void GifImageAnimator::DealGifImageData(const GifFileType* gifFileType,
                 gifImageData_[index++] = gifColorType->Red;
                 gifImageData_[index++] = OPA_OPAQUE;
             }
+#endif
         }
     }
 }

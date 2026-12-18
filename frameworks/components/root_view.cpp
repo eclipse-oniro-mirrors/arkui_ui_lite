@@ -878,7 +878,7 @@ bool RootView::FindSubView(const UIView& parentView, const UIView* subView)
     return false;
 }
 
-void RootView::InitMapBufferInfo(BufferInfo* bufferInfo)
+void RootView::InitMapBufferInfo(BufferInfo* bufferInfo, ColorMode mode)
 {
     dc_.mapBufferInfo = new BufferInfo();
     if (dc_.mapBufferInfo == nullptr) {
@@ -890,10 +890,12 @@ void RootView::InitMapBufferInfo(BufferInfo* bufferInfo)
         dc_.mapBufferInfo = nullptr;
         return;
     }
-    dc_.mapBufferInfo->mode = ARGB8888;
+    /* The map buffer format is decoupled from the frame buffer: the caller picks it
+     * via the mode parameter (ARGB8888 by default, RGB565 for RGB565 screens). */
+    dc_.mapBufferInfo->mode = mode;
     dc_.mapBufferInfo->stride = dc_.mapBufferInfo->width * (DrawUtils::GetPxSizeByColorMode(dc_.mapBufferInfo->mode) >>
                                                             3); // 3: Shift right 3 bits
-    
+
     BaseGfxEngine* baseGfxEngine = BaseGfxEngine::GetInstance();
     baseGfxEngine->AdjustLineStride(*dc_.mapBufferInfo);
     uint32_t bufferSize = dc_.mapBufferInfo->stride * dc_.mapBufferInfo->height;
@@ -902,7 +904,11 @@ void RootView::InitMapBufferInfo(BufferInfo* bufferInfo)
     info.width = dc_.mapBufferInfo->width;
     info.height = dc_.mapBufferInfo->height;
     info.usage = HBM_USE_ASSIGN_SIZE | HBM_USE_MEM_MMZ;
-    info.format = PIXEL_FMT_RGBA_8888; // 4 bytes per pixel, matches ARGB8888
+    if (dc_.mapBufferInfo->mode == RGB565) {
+        info.format = PIXEL_FMT_RGB_565; // 2 bytes per pixel, matches RGB565
+    } else {
+        info.format = PIXEL_FMT_RGBA_8888; // 4 bytes per pixel, matches ARGB8888
+    }
     info.expectedSize = bufferSize;
 
     GrallocBuffer buffer;
