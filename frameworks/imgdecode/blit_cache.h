@@ -22,56 +22,59 @@
 namespace OHOS {
 
 /*
- * BlitCache — 位图搬运缓存
+ * BlitCache — bitmap blit cache
  *
- * 缓存"可渲染的最终形态"（已缩放、已混合的 ARGB8888 像素），
- * 后续渲染退化为纯 NEON memcpy，跳过缩放插值和 alpha 混合。
+ * Caches the "renderable final form" (scaled, blended ARGB8888 pixels).
+ * Subsequent renders degrade to pure NEON memcpy, skipping scale
+ * interpolation and alpha blending.
  *
- * 设计参考 L2 ImageCache（缓存 RSImage），在纯 CPU 渲染下
- * 用预渲染像素替代 GPU 纹理。缓存管理层与渲染后端解耦，
- * 未来支持 GPU/TDE 时只需新增 RenderableBuffer 子类。
+ * Design inspired by L2 ImageCache (caches RSImage). Under pure CPU
+ * rendering, pre-rendered pixels replace GPU textures. The cache
+ * management layer is decoupled from the render backend; supporting
+ * GPU/TDE only requires adding a new RenderableBuffer subclass.
  *
- * 架构分层：
+ * Architecture layers:
  * ┌─────────────────────────────────────┐
- * │ UIImageView::OnDraw（调用方）        │
- * │   查缓存 → 命中则 blit               │
- * │   未命中 → 正常渲染 + 写缓存          │
+ * │ UIImageView::OnDraw (caller)         │
+ * │   cache lookup → hit: blit           │
+ * │   miss: normal render + cache write  │
  * ├─────────────────────────────────────┤
- * │ BlitCache（缓存管理层 — 通用）       │
+ * │ BlitCache (cache management — generic)│
  * │   key = (path, size, opa, mode)      │
- * │   LRU 管理、全局共享、跨组件复用      │
+ * │   LRU, globally shared, cross-component│
  * ├─────────────────────────────────────┤
- * │ RenderableBuffer（后端 — 可替换）     │
- * │   CPU：ARGB8888 → NEON memcpy        │
- * │   GPU：纹理 → 纹理绑定+GPU 合成      │
- * │   TDE：物理地址 → TDE DMA Blit      │
+ * │ RenderableBuffer (backend — swappable)│
+ * │   CPU: ARGB8888 → NEON memcpy        │
+ * │   GPU: texture → bind + GPU composite │
+ * │   TDE: phys addr → TDE DMA Blit     │
  * └─────────────────────────────────────┘
  */
 
 /*
- * 渲染后端抽象接口。
- * 子类持有具体后端资源（CPU 像素 / GPU 纹理 / TDE 物理地址），
- * 并实现 BlitTo 将内容搬运到目标 framebuffer。
+ * Render backend abstract interface.
+ * Subclasses hold backend-specific resources (CPU pixels / GPU texture /
+ * TDE physical address) and implement BlitTo to copy content to the
+ * target framebuffer.
  */
 class RenderableBuffer {
 public:
     virtual ~RenderableBuffer() = default;
 
     /*
-     * 将缓存内容搬运到 framebuffer。
-     * dst: framebuffer 信息
-     * pos: 缓存内容在屏幕上的位置（首次渲染时的 contentRect）
-     * mask: 本次重绘的有效区域（invalidatedArea），blit 裁剪到该区域
+     * Copy cached content to the framebuffer.
+     * dst: framebuffer info
+     * pos: screen position of cached content (contentRect at first render)
+     * mask: valid repaint area (invalidatedArea), blit is clipped to it
      */
     virtual void BlitTo(BufferInfo& dst, const Rect& pos, const Rect& mask) = 0;
 
-    /* 缓存内容占用的内存大小（字节），用于 LRU 内存配额管理 */
+    /* Memory size in bytes of cached content, used for LRU quota management */
     virtual uint32_t GetSizeInBytes() const = 0;
 };
 
 /*
- * CPU 渲染后端：持有预渲染的 ARGB8888 像素数据。
- * BlitTo 使用行级 memcpy（自动应用 NEON 优化）。
+ * CPU render backend: holds pre-rendered ARGB8888 pixel data.
+ * BlitTo uses row-level memcpy (auto-optimized with NEON).
  */
 class CpuPixelBuffer : public RenderableBuffer {
 public:
@@ -81,7 +84,7 @@ public:
     void BlitTo(BufferInfo& dst, const Rect& pos, const Rect& mask) override;
     uint32_t GetSizeInBytes() const override
     {
-        return static_cast<uint32_t>(width_) * height_ * BYTES_PER_PIXEL;
+        return static_cast<uint32_t>(width_) * static_cast<uint32_t>(height_) * BYTES_PER_PIXEL;
     }
 
     int16_t GetWidth() const
@@ -102,21 +105,25 @@ private:
 };
 
 /*
- * BlitCache — 全局共享的位图搬运缓存。
+ * BlitCache — globally shared bitmap blit cache.
  *
  * Key: (path, width, height, opacity, resizeMode, blurLevel, algorithm)
- * Value: RenderableBuffer（渲染后端相关的可渲染对象）
+ * Value: RenderableBuffer (backend-specific renderable object)
  *
- * 所有影响渲染输出的属性（缩放尺寸、不透明度、填充模式、模糊等级、
- * 插值算法）全部纳入 key——参考 L2 RSImage::IsEqual 把 imageFit_/
- * imageRepeat_/scale_/radius_ 全部纳入相等性判断的设计。
+ * All attributes affecting render output (scale size, opacity, fill mode,
+ * blur level, interpolation algorithm) are included in the key — following
+ * the L2 RSImage::IsEqual design that includes imageFit_/imageRepeat_/
+ * scale_/radius_ in equality comparison.
  *
- * LRU 淘汰策略：总内存超过 maxBytes 时淘汰最久未使用的条目。
+ * LRU eviction: evict least-recently-used entry when total memory
+ * exceeds maxBytes.
  *
- * 注意：BlitCache 持有 path 字符串的独立副本（malloc 拷贝），
- * 调用方的 Image::path_ 释放后缓存条目仍有效（避免悬垂指针）。
+ * Note: BlitCache holds an independent copy of the path string (malloc'd).
+ * The cache entry remains valid after the caller's Image::path_ is freed
+ * (avoids dangling pointers).
  *
- * 线程安全：ui_lite 渲染在单线程（UITaskPost），无需加锁。
+ * Thread safety: ui_lite rendering is single-threaded (UITaskPost), no
+ * locking required.
  */
 class BlitCache {
 public:
@@ -125,38 +132,39 @@ public:
     static BlitCache& GetInstance();
 
     /*
-     * 查找缓存（path 参数只需调用期间有效，缓存内部持有副本）。
-     * 命中返回 RenderableBuffer（调用方调用 BlitTo 完成渲染），
-     * 未命中返回 nullptr（调用方走正常渲染后调 Put 写入缓存）。
+     * Look up cache (path only needs to be valid during the call;
+     * cache holds an internal copy).
+     * Hit: returns RenderableBuffer (caller invokes BlitTo to render).
+     * Miss: returns nullptr (caller renders normally, then calls Put).
      */
     RenderableBuffer* Get(const char* path, int16_t width, int16_t height,
         uint8_t opacity, uint8_t resizeMode,
         uint8_t blurLevel, uint8_t algorithm);
 
     /*
-     * 写入缓存（首次渲染后调用）。
-     * BlitCache 接管 buffer 的所有权（LRU 淘汰时 delete）。
+     * Insert into cache (called after first render).
+     * BlitCache takes ownership of buffer (deleted on LRU eviction).
      */
     void Put(const char* path, int16_t width, int16_t height,
         uint8_t opacity, uint8_t resizeMode,
         uint8_t blurLevel, uint8_t algorithm, RenderableBuffer* buffer);
 
-    /* 清空全部缓存 */
+    /* Clear all cache entries */
     void Clear();
 
-    /* 设置内存上限（字节） */
+    /* Set memory limit in bytes */
     void SetMaxBytes(uint32_t maxBytes)
     {
         maxBytes_ = maxBytes;
     }
 
-    /* 当前缓存总内存（字节） */
+    /* Current total cache memory in bytes */
     uint32_t GetTotalBytes() const
     {
         return totalBytes_;
     }
 
-    /* 当前缓存条目数 */
+    /* Current cache entry count */
     uint16_t GetEntryCount() const
     {
         return count_;
@@ -170,18 +178,18 @@ private:
 
     struct Entry {
         RenderableBuffer* buffer;
-        uint32_t lastUsed_; // LRU 时钟，越大越新
+        uint32_t lastUsed_; // LRU clock, higher means more recent
     };
 
-    /* 固定大小哈希表（避免动态分配），线性探测 */
+    /* Fixed-size hash table (avoids dynamic allocation), linear probing */
     static constexpr uint16_t MAX_ENTRIES = 32;
     static constexpr uint32_t KEY_EMPTY = 0;
     static constexpr uint32_t FNV_OFFSET_BASIS = 2166136261;
     static constexpr uint32_t FNV_PRIME = 16777619;
 
     struct Slot {
-        uint32_t key;      // 组合哈希
-        char* path;        // path 副本（BlitCache 所有，RemoveSlot 时 free）
+        uint32_t key;      // composite hash
+        char* path;        // path copy (owned by BlitCache, freed on RemoveSlot)
         int16_t width;
         int16_t height;
         uint8_t opacity;

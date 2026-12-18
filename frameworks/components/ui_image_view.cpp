@@ -518,7 +518,10 @@ void UIImageView::BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewR
     }
     int16_t cw = viewRect.GetWidth();
     int16_t ch = viewRect.GetHeight();
-    uint8_t* cacheData = static_cast<uint8_t*>(malloc(static_cast<uint32_t>(cw) * ch * 4));
+    if (cw <= 0 || ch <= 0) {
+        return;
+    }
+    uint8_t* cacheData = static_cast<uint8_t*>(malloc(static_cast<uint32_t>(cw) * static_cast<uint32_t>(ch) * 4));
     if (cacheData == nullptr) {
         return;
     }
@@ -553,6 +556,24 @@ void UIImageView::BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewR
     }
 }
 
+void UIImageView::DrawImageWithBlitCache(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect& trunc,
+                                         uint8_t srcType, OpacityType opa)
+{
+    OpacityType effOpa = DrawUtils::GetMixOpacity(opa, style_->imageOpa_);
+    if (!BlitCacheTryHit(gfxDstBuffer, viewRect, trunc, srcType, effOpa)) {
+        srcType = image_.GetSrcType();
+        Rect cordsTmp;
+        cordsTmp.SetTop(viewRect.GetY());
+        cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
+        if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
+            SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
+        } else {
+            DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
+        }
+        BlitCacheWriteBack(gfxDstBuffer, viewRect, trunc, srcType, effOpa);
+    }
+}
+
 void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
 {
     OpacityType opa = GetMixOpaScale();
@@ -565,18 +586,7 @@ void UIImageView::OnDraw(BufferInfo& gfxDstBuffer, const Rect& invalidatedArea)
         if (trunc.Intersect(trunc, viewRect)) {
             uint8_t srcType = image_.GetSrcType();
             if ((srcType == IMG_SRC_FILE) || (srcType == IMG_SRC_VARIABLE)) {
-                OpacityType effOpa = DrawUtils::GetMixOpacity(opa, style_->imageOpa_);
-                if (!BlitCacheTryHit(gfxDstBuffer, viewRect, trunc, srcType, effOpa)) {
-                    Rect cordsTmp;
-                    cordsTmp.SetTop(viewRect.GetY());
-                    cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
-                    if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
-                        SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
-                    } else {
-                        DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
-                    }
-                    BlitCacheWriteBack(gfxDstBuffer, viewRect, trunc, srcType, effOpa);
-                }
+                DrawImageWithBlitCache(gfxDstBuffer, viewRect, trunc, srcType, opa);
             }
         }
     }
