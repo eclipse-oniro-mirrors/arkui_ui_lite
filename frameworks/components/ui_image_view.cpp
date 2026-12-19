@@ -534,22 +534,24 @@ void UIImageView::BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewR
     if (cw <= 0 || ch <= 0) {
         return;
     }
-    uint8_t* cacheData = static_cast<uint8_t*>(malloc(static_cast<uint32_t>(cw) * static_cast<uint32_t>(ch) * 4));
+    static constexpr uint8_t ARGB8888_BYTES_PER_PIXEL = 4;
+    uint32_t pixelBytes = static_cast<uint32_t>(cw) * ARGB8888_BYTES_PER_PIXEL;
+    uint8_t* cacheData = static_cast<uint8_t*>(UIMalloc(pixelBytes * static_cast<uint32_t>(ch)));
     if (cacheData == nullptr) {
         return;
     }
     uint8_t* dstBase = static_cast<uint8_t*>(gfxDstBuffer.virAddr);
     if (dstBase == nullptr) {
-        free(cacheData);
+        UIFree(cacheData);
         return;
     }
     uint32_t dstStride = gfxDstBuffer.stride;
-    uint32_t srcStride = static_cast<uint32_t>(cw) * 4;
+    uint32_t srcStride = pixelBytes;
     uint8_t* cacheRow = cacheData;
     uint8_t* fbRow = dstBase +
         static_cast<uint32_t>(viewRect.GetTop()) * dstStride +
-        static_cast<uint32_t>(viewRect.GetLeft()) * 4;
-    uint32_t copyBytes = static_cast<uint32_t>(cw) * 4;
+        static_cast<uint32_t>(viewRect.GetLeft()) * ARGB8888_BYTES_PER_PIXEL;
+    uint32_t copyBytes = pixelBytes;
     bool copyOk = true;
     for (int16_t row = 0; row < ch; row++) {
         if (memcpy_s(cacheRow, copyBytes, fbRow, copyBytes) != EOK) {
@@ -571,7 +573,7 @@ void UIImageView::BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewR
             image_.ReleaseDecodedData();
         }
     } else {
-        free(cacheData);
+        UIFree(cacheData);
     }
 }
 
@@ -718,21 +720,25 @@ void UIImageView::SetSrc(const char* src)
     char buf[IMG_BYTES_TO_CHECK] = {0};
     int32_t fd = open(src, O_RDONLY);
     if (fd < 0) {
+        UpdateSrcPath(nullptr);
         return;
     }
     if (read(fd, buf, IMG_BYTES_TO_CHECK) != IMG_BYTES_TO_CHECK) {
         close(fd);
+        UpdateSrcPath(nullptr);
         return;
     }
     close(fd);
     bool updated = false;
     RemoveAndStopGifAnimator();
+    const uint8_t GIF_HEADER_BYTE_INDEX = 2; // 2: array index of 'F' byte in GIF file's header "GIF"
     if ((static_cast<uint8_t>(buf[0]) == 0x47) && (static_cast<uint8_t>(buf[1]) == 0x49) &&
-        (static_cast<uint8_t>(buf[2]) == 0x46)) {
+        (static_cast<uint8_t>(buf[GIF_HEADER_BYTE_INDEX]) == 0x46)) {
         if (gifImageAnimator_ == nullptr) {
             gifImageAnimator_ = new GifImageAnimator(this, src);
             if (gifImageAnimator_ == nullptr) {
                 GRAPHIC_LOGE("new GifImageAnimator fail");
+                UpdateSrcPath(nullptr);
                 return;
             }
         }

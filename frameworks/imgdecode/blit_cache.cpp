@@ -14,8 +14,8 @@
  */
 
 #include "imgdecode/blit_cache.h"
-#include <cstdlib>
 #include <cstring>
+#include "gfx_utils/mem_api.h"
 #include "securec.h"
 
 namespace OHOS {
@@ -30,7 +30,7 @@ CpuPixelBuffer::CpuPixelBuffer(uint8_t* data, int16_t width, int16_t height)
 CpuPixelBuffer::~CpuPixelBuffer()
 {
     if (data_ != nullptr) {
-        free(data_);
+        UIFree(data_);
         data_ = nullptr;
     }
 }
@@ -169,7 +169,7 @@ void BlitCache::RemoveSlot(int16_t index)
         slots_[index].entry.buffer = nullptr;
     }
     if (slots_[index].path != nullptr) {
-        free(slots_[index].path);
+        UIFree(slots_[index].path);
         slots_[index].path = nullptr;
     }
     slots_[index].key = KEY_EMPTY;
@@ -216,18 +216,19 @@ void BlitCache::Put(const char* path, int16_t width, int16_t height,
     uint8_t blurLevel, uint8_t algorithm, RenderableBuffer* buffer)
 {
     if ((path == nullptr) || (buffer == nullptr)) {
+        delete buffer;
         return;
     }
 
     /* path copy: caller (Image::path_) may free the original pointer on SetSrc/destruction */
     size_t pathLen = strlen(path) + 1;
-    char* pathCopy = static_cast<char*>(malloc(pathLen));
+    char* pathCopy = static_cast<char*>(UIMalloc(static_cast<uint32_t>(pathLen)));
     if (pathCopy == nullptr) {
         delete buffer; // cannot build key, discard cache entry
         return;
     }
     if (strcpy_s(pathCopy, pathLen, path) != EOK) {
-        free(pathCopy);
+        UIFree(pathCopy);
         delete buffer;
         return;
     }
@@ -244,7 +245,7 @@ void BlitCache::Put(const char* path, int16_t width, int16_t height,
         if (count_ == 0) {
             /* Quota insufficient for a single entry, free without caching */
             if (totalBytes_ + buffer->GetSizeInBytes() > maxBytes_) {
-                free(pathCopy);
+                UIFree(pathCopy);
                 delete buffer;
                 return;
             }
