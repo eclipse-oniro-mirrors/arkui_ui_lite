@@ -686,27 +686,23 @@ void UIImageView::SetCordsTmpRect(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect
 }
 
 #if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
-void UIImageView::SetSrc(const char* src)
+bool UIImageView::SetSrcWithGifCheck(const char* src)
 {
 #if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
     if (src == nullptr) {
-        UpdateSrcPath(nullptr);
-        return;
+        return false;
     }
-    const static uint8_t IMG_BYTES_TO_CHECK = 4;
+    static const uint8_t IMG_BYTES_TO_CHECK = 4;
     char buf[IMG_BYTES_TO_CHECK] = {0};
     int32_t fd = open(src, O_RDONLY);
     if (fd < 0) {
-        UpdateSrcPath(nullptr);
-        return;
+        return false;
     }
     if (read(fd, buf, IMG_BYTES_TO_CHECK) != IMG_BYTES_TO_CHECK) {
         close(fd);
-        UpdateSrcPath(nullptr);
-        return;
+        return false;
     }
     close(fd);
-    bool updated = false;
     RemoveAndStopGifAnimator();
     const uint8_t GIF_HEADER_BYTE_INDEX = 2; // 2: array index of 'F' byte in GIF file's header "GIF"
     if ((static_cast<uint8_t>(buf[0]) == 0x47) && (static_cast<uint8_t>(buf[1]) == 0x49) &&
@@ -715,18 +711,21 @@ void UIImageView::SetSrc(const char* src)
             gifImageAnimator_ = new GifImageAnimator(this, src);
             if (gifImageAnimator_ == nullptr) {
                 GRAPHIC_LOGE("new GifImageAnimator fail");
-                UpdateSrcPath(nullptr);
-                return;
+                return false;
             }
         }
         AddAndStartGifAnimator();
-        updated = true;
-    } else {
-        updated = image_.SetSrc(src);
+        return true;
     }
+    return image_.SetSrc(src);
 #else
-    bool updated = image_.SetSrc(src);
+    return image_.SetSrc(src);
 #endif
+}
+
+void UIImageView::SetSrc(const char* src)
+{
+    bool updated = SetSrcWithGifCheck(src);
     if (!updated) {
         UpdateSrcPath(nullptr);
         return;
