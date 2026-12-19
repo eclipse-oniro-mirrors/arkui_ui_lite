@@ -496,18 +496,6 @@ void UIImageView::UpdateSrcPath(const char* src)
 bool UIImageView::BlitCacheTryHit(BufferInfo& gfxDstBuffer, const Rect& viewRect,
                                   const Rect& trunc, uint8_t srcType, OpacityType effOpa)
 {
-#if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
-    bool isGif = (gifImageAnimator_ != nullptr);
-#else
-    bool isGif = false;
-#endif
-    bool blitCacheable = (srcPath_ != nullptr) && !isGif &&
-        (viewRect.GetWidth() > 0) && (viewRect.GetHeight() > 0) &&
-        (transMap_ == nullptr || transMap_->IsInvalid()) &&
-        (effOpa == OPA_OPAQUE);
-    if (!blitCacheable) {
-        return false;
-    }
     RenderableBuffer* cached = BlitCache::GetInstance().Get(
         srcPath_, viewRect.GetWidth(), viewRect.GetHeight(),
         static_cast<uint8_t>(effOpa),
@@ -516,6 +504,8 @@ bool UIImageView::BlitCacheTryHit(BufferInfo& gfxDstBuffer, const Rect& viewRect
     if (cached != nullptr) {
         cached->BlitTo(gfxDstBuffer, viewRect, trunc);
         if (srcType == IMG_SRC_VARIABLE) {
+            /* After ReleaseDecodedData, imageInfo_->data is set to nullptr but header fields
+             * (width/height/colorMode) remain stale. Do not access imageInfo_ after this point. */
             image_.ReleaseDecodedData();
         }
         if (srcType == IMG_SRC_FILE) {
@@ -549,6 +539,10 @@ void UIImageView::BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewR
         return;
     }
     uint8_t* dstBase = static_cast<uint8_t*>(gfxDstBuffer.virAddr);
+    if (dstBase == nullptr) {
+        free(cacheData);
+        return;
+    }
     uint32_t dstStride = gfxDstBuffer.stride;
     uint32_t srcStride = static_cast<uint32_t>(cw) * 4;
     uint8_t* cacheRow = cacheData;
@@ -572,6 +566,8 @@ void UIImageView::BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewR
             static_cast<uint8_t>(imageResizeMode_),
             blurLevel_, algorithm_, buffer);
         if (srcType == IMG_SRC_VARIABLE) {
+            /* After ReleaseDecodedData, imageInfo_->data is set to nullptr but header fields
+             * (width/height/colorMode) remain stale. Do not access imageInfo_ after this point. */
             image_.ReleaseDecodedData();
         }
     } else {
@@ -583,16 +579,28 @@ void UIImageView::DrawImageWithBlitCache(BufferInfo& gfxDstBuffer, Rect& viewRec
                                          uint8_t srcType, OpacityType opa)
 {
     OpacityType effOpa = DrawUtils::GetMixOpacity(opa, style_->imageOpa_);
-    if (!BlitCacheTryHit(gfxDstBuffer, viewRect, trunc, srcType, effOpa)) {
-        srcType = image_.GetSrcType();
-        Rect cordsTmp;
-        cordsTmp.SetTop(viewRect.GetY());
-        cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
-        if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
-            SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
-        } else {
-            DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
-        }
+#if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
+    bool isGif = (gifImageAnimator_ != nullptr);
+#else
+    bool isGif = false;
+#endif
+    bool blitCacheable = (srcPath_ != nullptr) && !isGif &&
+        (viewRect.GetWidth() > 0) && (viewRect.GetHeight() > 0) &&
+        (transMap_ == nullptr || transMap_->IsInvalid()) &&
+        (effOpa == OPA_OPAQUE);
+    if (blitCacheable && BlitCacheTryHit(gfxDstBuffer, viewRect, trunc, srcType, effOpa)) {
+        return;
+    }
+    srcType = image_.GetSrcType();
+    Rect cordsTmp;
+    cordsTmp.SetTop(viewRect.GetY());
+    cordsTmp.SetBottom(viewRect.GetY() + imageHeight_ - 1);
+    if ((drawTransMap_ == nullptr) || drawTransMap_->IsInvalid()) {
+        SetCordsTmpRect(gfxDstBuffer, viewRect, trunc, cordsTmp, opa);
+    } else {
+        DrawImageWithTransform(gfxDstBuffer, trunc, srcType, opa);
+    }
+    if (blitCacheable) {
         BlitCacheWriteBack(gfxDstBuffer, viewRect, trunc, srcType, effOpa);
     }
 }
@@ -703,6 +711,7 @@ void UIImageView::SetSrc(const char* src)
 {
 #if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
     if (src == nullptr) {
+        UpdateSrcPath(nullptr);
         return;
     }
     const static uint8_t IMG_BYTES_TO_CHECK = 4;
