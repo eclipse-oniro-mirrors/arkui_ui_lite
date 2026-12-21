@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
 #include "imgdecode/blit_cache.h"
 #include <cstring>
 #include "gfx_utils/mem_api.h"
@@ -281,3 +282,4 @@ void BlitCache::Clear()
 }
 
 } // namespace OHOS
+#endif
