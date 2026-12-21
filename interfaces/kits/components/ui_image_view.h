@@ -341,6 +341,9 @@ protected:
 
 private:
     void ReMeasure() override;
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
+    char* srcPath_ = nullptr;
+#endif
 #if defined(ENABLE_GIF) && (ENABLE_GIF == 1)
     friend class GifImageAnimator;
     void AddAndStartGifAnimator();
@@ -350,6 +353,16 @@ private:
 #endif
     void UpdateContentMatrix();
     void UpdateDrawTransMap(bool updateContentMatrix = false);
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
+    void UpdateSrcPath(const char* src);
+    bool BlitCacheTryHit(BufferInfo& gfxDstBuffer, const Rect& viewRect,
+                         const Rect& trunc, uint8_t srcType, OpacityType effOpa);
+    void BlitCacheWriteBack(BufferInfo& gfxDstBuffer, const Rect& viewRect,
+                            const Rect& trunc, uint8_t srcType, OpacityType effOpa);
+    void DrawImageWithBlitCache(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect& trunc,
+                                uint8_t srcType, OpacityType opa);
+    bool SetSrcWithGifCheck(const char* src);
+#endif
     void AdjustScaleAndTranslate(Vector3<float>& scale, Vector3<int16_t>& translate,
                                  int16_t widgetWidth, int16_t widgetHeight) const;
     void SetCordsTmpRect(BufferInfo& gfxDstBuffer, Rect& viewRect, Rect& trunc, Rect& cordsTmp, OpacityType opa);
