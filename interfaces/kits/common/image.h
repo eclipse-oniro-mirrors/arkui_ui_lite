@@ -133,6 +133,10 @@ public:
      */
     bool SetSrc(const ImageInfo* src);
 
+#if defined(ENABLE_BLIT_CACHE) && (ENABLE_BLIT_CACHE == 1)
+    void ReleaseDecodedData();
+#endif
+
     /**
      * @brief Parse file path
      *
