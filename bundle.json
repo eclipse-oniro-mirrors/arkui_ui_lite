@@ -31,6 +31,7 @@
       "ui_lite_enable_svg_component_config",
       "ui_lite_xcomponent_enable"
     ],
+    "adapted_system_type": [ "mini","small","standard" ],
     "rom": "913KB",
     "ram": "~90KB",
     "deps": {
