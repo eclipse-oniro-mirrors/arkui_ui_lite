@@ -28,9 +28,14 @@
       "ui_lite_enable_element_transition_capability",
       "ui_lite_enable_animation_capability",
       "ui_lite_enable_gradient_capability",
-      "ui_lite_enable_svg_component_config"
+      "ui_lite_enable_svg_component_config",
+      "ui_lite_xcomponent_enable"
     ],
-    "adapted_system_type": [ "mini","small","standard" ],
+    "adapted_system_type": [
+      "mini",
+      "small",
+      "standard"
+    ],
     "rom": "900KB",
     "ram": "~90KB",
     "deps": {
@@ -68,7 +73,7 @@
           }
         },
         {
-          "name":"//foundation/arkui/ui_lite/ext/ide:ui_ide"
+          "name": "//foundation/arkui/ui_lite/ext/ide:ui_ide"
         },
         {
           "name": "//foundation/arkui/ui_lite/ext/home_host:libhome_host_layout",
