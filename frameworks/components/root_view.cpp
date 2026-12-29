@@ -572,16 +572,23 @@ void RootView::Render()
         /* Fully draw whole reacts. If there are two buffers or more to display, buffers could be
         independent between each other, so buffers need to be FULLY_RENDER. */
 #if defined(FULLY_RENDER) && (FULLY_RENDER != 1)
+        flushRect = invalidateRects_.Begin()->data_;
         // only draw invalid rects. in this case, buffers (if there are two buffers or more to display) should keep
         // same with each others, because only delta changes write to the buffer between each frames, so it fits one
         // buffer to display.
         for (ListNode<Rect>* iter = invalidateRects_.Begin(); iter != invalidateRects_.End(); iter = iter->next_) {
             RenderManager::RenderRect(iter->data_, this);
+            flushRect.Join(flushRect, iter->data_);
         }
 #else
         RenderManager::RenderRect(flushRect, this);
+#endif
+        BaseGfxEngine::GetInstance()->FlushInvalidateRects(invalidateRects_);
         invalidateRects_.Clear();
 #endif
+
+#if defined __linux__ || defined __LITEOS__ || defined __APPLE__
+        pthread_mutex_unlock(&lock_);
 #endif
 
 #if defined(ENABLE_WINDOW) && ENABLE_WINDOW
@@ -590,16 +597,12 @@ void RootView::Render()
             boundWindow_->Update();
         }
 #endif
-#if defined(FULLY_RENDER) && (FULLY_RENDER != 1)
-        BaseGfxEngine::GetInstance()->FlushInvalidateRects(invalidateRects_);
-        invalidateRects_.Clear();
-#else
         BaseGfxEngine::GetInstance()->Flush(flushRect);
-#endif
-    }
+    } else {
 #if defined __linux__ || defined __LITEOS__ || defined __APPLE__
     pthread_mutex_unlock(&lock_);
 #endif
+    }
 }
 
 void RootView::BlitMapBuffer(Rect& curViewRect, TransformMap& transMap, const Rect& invalidatedArea)
