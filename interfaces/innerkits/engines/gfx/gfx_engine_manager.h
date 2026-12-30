@@ -231,6 +231,11 @@ public:
         (void)flushRect;
     }
 
+    virtual void FlushInvalidateRects(const List<Rect>& rects)
+    {
+        (void)rects;
+    }
+
     virtual CompressMode GetSnapShotDefaultCompressMode()
     {
         return COMPRESS_MODE_NONE;

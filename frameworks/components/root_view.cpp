@@ -583,6 +583,7 @@ void RootView::Render()
 #else
         RenderManager::RenderRect(flushRect, this);
 #endif
+        BaseGfxEngine::GetInstance()->FlushInvalidateRects(invalidateRects_);
         invalidateRects_.Clear();
 #endif
 
