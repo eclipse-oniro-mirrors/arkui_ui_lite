@@ -28,6 +28,8 @@ if (os_level != "standard") {
         "//foundation/arkui/ui_lite/interfaces/kits",
         "//foundation/arkui/ui_lite/test/framework",
         "//foundation/graphic/surface_lite/interfaces/kits",
+        "//foundation/graphic/surface_lite/interfaces/innerkits",
+        "//foundation/communication/ipc/interfaces/innerkits/c/ipc/include",
         "//third_party/bounds_checking_function/include",
         "//foundation/systemabilitymgr/samgr_lite/interfaces/kits/registry",
         "//foundation/systemabilitymgr/samgr_lite/interfaces/kits/samgr",
@@ -145,6 +147,7 @@ if (os_level != "standard") {
           "//foundation/arkui/ui_lite:ui",
           "//third_party/freetype:freetype",
           "//test/xts/tools/lite/hcpptest:gmock",
+          "//foundation/communication/ipc/interfaces/innerkits/c/ipc:ipc_single",
         ]
 
         if (ui_lite_enable_gradient_capability) {
@@ -155,6 +158,11 @@ if (os_level != "standard") {
           sources += [ "components/ui_video_unit_test.cpp" ]
 
           deps += [ "//foundation/multimedia/media_lite/frameworks/player_lite:player_lite" ]
+        }
+
+        if (ui_lite_xcomponent_enable) {
+          sources += [ "components/ui_xcomponent_view_unit_test.cpp" ]
+          deps += [ "//foundation/graphic/surface_lite:surface_lite" ]
         }
 
         if (ui_lite_enable_element_transition_capability) {
