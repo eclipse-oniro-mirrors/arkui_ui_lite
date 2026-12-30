@@ -61,7 +61,7 @@ namespace {
     }
 
     /* shared source pattern for draw tests (filled by each test as needed) */
-    uint32_t srcPattern[FRAME_SIZE * FRAME_SIZE * 2] = { 0 };
+    uint32_t g_srcPattern[FRAME_SIZE * FRAME_SIZE * 2] = { 0 };
 
     void LoadCallbackStub(void* data)
     {
@@ -439,17 +439,17 @@ HWTEST_F(UIXComponentViewTest, UIXComponentViewOnDrawNoFrame_001, TestSize.Level
         EXPECT_NE(0, 0);
         return;
     }
-    static const uint16_t BUF_WIDTH = 64;
-    static const uint16_t BUF_HEIGHT = 64;
-    static uint32_t pixelBuffer[BUF_WIDTH * BUF_HEIGHT] = { 0 };
+    static const uint16_t bufWidth = 64;
+    static const uint16_t bufHeight = 64;
+    static uint32_t pixelBuffer[bufWidth * bufHeight] = { 0 };
     BufferInfo dstBuffer = {};
-    dstBuffer.rect = Rect(0, 0, BUF_WIDTH - 1, BUF_HEIGHT - 1);
-    dstBuffer.width = BUF_WIDTH;
-    dstBuffer.height = BUF_HEIGHT;
+    dstBuffer.rect = Rect(0, 0, bufWidth - 1, bufHeight - 1);
+    dstBuffer.width = bufWidth;
+    dstBuffer.height = bufHeight;
     dstBuffer.virAddr = pixelBuffer;
-    dstBuffer.stride = BUF_WIDTH * 4;
+    dstBuffer.stride = bufWidth * 4;
     dstBuffer.mode = ARGB8888;
-    view_->OnDraw(dstBuffer, Rect(0, 0, BUF_WIDTH - 1, BUF_HEIGHT - 1));
+    view_->OnDraw(dstBuffer, Rect(0, 0, bufWidth - 1, bufHeight - 1));
 }
 
 /**
@@ -762,8 +762,8 @@ HWTEST_F(UIXComponentViewTest, UIXComponentViewOnDrawUnalignedStride_001, TestSi
     Surface* surface = SurfaceUtils::GetInstance()->GetSurface(view_->GetSurfaceId());
     ASSERT_NE(nullptr, surface);
     surface->SetFormat(IMAGE_PIXEL_FORMAT_ARGB8888); /* before buffer alloc */
-    srcPattern[0] = 0xFF112233;
-    srcPattern[1] = 0xFF445566;
+    g_srcPattern[0] = 0xFF112233;
+    g_srcPattern[1] = 0xFF445566;
     SurfaceBuffer* buffer = surface->RequestBuffer();
     ASSERT_NE(nullptr, buffer);
     GraphicFrame frame = {};
@@ -771,7 +771,7 @@ HWTEST_F(UIXComponentViewTest, UIXComponentViewOnDrawUnalignedStride_001, TestSi
     frame.width = FRAME_SIZE;
     frame.height = FRAME_SIZE;
     frame.chunkCount = 1;
-    frame.chunks[0].virAddr = srcPattern;
+    frame.chunks[0].virAddr = g_srcPattern;
     frame.chunks[0].stride = FRAME_SIZE * 4 + 4; /* stride > width * 4 */
     frame.chunks[0].size = FRAME_SIZE * FRAME_SIZE * 4 + FRAME_SIZE * 4;
     EXPECT_EQ(0, buffer->SetFrame(frame));
@@ -815,10 +815,10 @@ HWTEST_F(UIXComponentViewTest, UIXComponentViewOnDrawMultiChunkYuv_001, TestSize
     frame.width = FRAME_SIZE;
     frame.height = FRAME_SIZE;
     frame.chunkCount = 2; /* Y plane + UV plane */
-    frame.chunks[0].virAddr = srcPattern;
+    frame.chunks[0].virAddr = g_srcPattern;
     frame.chunks[0].stride = FRAME_SIZE;
     frame.chunks[0].size = FRAME_SIZE * FRAME_SIZE;
-    frame.chunks[1].virAddr = srcPattern + FRAME_SIZE * FRAME_SIZE;
+    frame.chunks[1].virAddr = g_srcPattern + FRAME_SIZE * FRAME_SIZE;
     frame.chunks[1].stride = FRAME_SIZE;
     frame.chunks[1].size = FRAME_SIZE * FRAME_SIZE / 2;
     EXPECT_EQ(0, buffer->SetFrame(frame));
@@ -858,23 +858,23 @@ HWTEST_F(UIXComponentViewTest, UIXComponentViewOnDrawClipSmallFrame_001, TestSiz
     surface->SetFormat(IMAGE_PIXEL_FORMAT_ARGB8888); /* before buffer alloc */
     SurfaceBuffer* buffer = surface->RequestBuffer();
     ASSERT_NE(nullptr, buffer);
-    static const uint16_t SMALL = 32;
-    static uint32_t smallPixels[SMALL * SMALL] = { 0 };
-    for (uint32_t i = 0; i < SMALL * SMALL; i++) {
+    static const uint16_t small = 32;
+    static uint32_t smallPixels[small * small] = { 0 };
+    for (uint32_t i = 0; i < small * small; i++) {
         smallPixels[i] = 0xFF112233;
     }
-    if (memcpy_s(buffer->GetVirAddr(), SMALL * SMALL * 4, smallPixels, SMALL * SMALL * 4) != EOK) {
+    if (memcpy_s(buffer->GetVirAddr(), small * small * 4, smallPixels, small * small * 4) != EOK) {
         EXPECT_NE(0, 0);
         return;
     }
     GraphicFrame frame = {};
     frame.format = GRAPHIC_FRAME_FORMAT_NONE;
-    frame.width = SMALL;
-    frame.height = SMALL;
+    frame.width = small;
+    frame.height = small;
     frame.chunkCount = 1;
     frame.chunks[0].virAddr = buffer->GetVirAddr();
-    frame.chunks[0].stride = SMALL * 4;
-    frame.chunks[0].size = SMALL * SMALL * 4;
+    frame.chunks[0].stride = small * 4;
+    frame.chunks[0].size = small * small * 4;
     EXPECT_EQ(0, buffer->SetFrame(frame));
     EXPECT_EQ(0, surface->FlushBuffer(buffer));
 
