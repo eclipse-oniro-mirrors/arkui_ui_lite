@@ -19,10 +19,6 @@ if (os_level != "standard") {
   # XComponent component gate. Default OFF: the view registers only when the
   # product turns it on, e.g.
   #   arkui/ui_lite features: [ "ui_lite_xcomponent_enable = true" ]
-  declare_args() {
-    ui_lite_xcomponent_enable = false
-  }
-
   if (ui_lite_xcomponent_enable) {
     if (ohos_kernel_type == "linux") {
       defines += [

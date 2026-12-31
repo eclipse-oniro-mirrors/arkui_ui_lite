@@ -144,6 +144,7 @@ declare_args() {
   ui_lite_enable_animation_capability = false
   ui_lite_enable_gradient_capability = false
   ui_lite_enable_svg_component_config = false
+  ui_lite_xcomponent_enable = false
 }
 
 arkui_ui_lite_capability_defines = []
